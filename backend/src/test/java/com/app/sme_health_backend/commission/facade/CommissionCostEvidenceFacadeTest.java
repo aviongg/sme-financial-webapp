@@ -31,6 +31,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -205,8 +207,11 @@ class CommissionCostEvidenceFacadeTest {
         when(payoutRepository.findByBusinessIdAndSalespersonId(businessId, salespersonId)).thenReturn(List.of());
         when(advanceRepository.sumUnappliedAdvancesBySalesperson(businessId, salespersonId)).thenReturn(new BigDecimal("1500.00"));
 
+        // The earning is stamped with the current time, so query the month that contains it.
+        YearMonth earnedMonth = YearMonth.from(earning.getCreatedAt().atZone(ZoneId.of("Asia/Karachi")));
+
         SalespersonCostSummary summary = facade.getSalespersonCostSummary(
-                context, salespersonId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)
+                context, salespersonId, earnedMonth.atDay(1), earnedMonth.atEndOfMonth()
         );
 
         assertThat(summary.salespersonName()).isEqualTo("Zubair Ahmed");

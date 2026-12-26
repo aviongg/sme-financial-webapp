@@ -117,7 +117,7 @@ class PaymentCyclesPostgreSqlIT extends DisposablePostgres {
                 "PKR",
                 2,
                 new BigDecimal("1000000.00"),
-                today.minusDays(60),
+                LocalDate.of(2026, 9, 1), // before the fixed payment dates used below
                 AccountStatus.ACTIVE,
                 null,
                 null,
