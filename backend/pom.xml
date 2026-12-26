@@ -8,7 +8,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.1</version>
+		<version>4.1.4</version>
 		<relativePath />
 	</parent>
 
@@ -22,12 +22,6 @@
 	<properties>
 		<java.version>21</java.version>
 		<finsight.test.jvm.args>-Xmx1536m -XX:+UseSerialGC</finsight.test.jvm.args>
-		<!-- Boot 4.1.1 is the newest 4.1 patch on Maven Central (2026-09-30).
-		     Remove this coordinated override when its BOM supplies 11.0.26 or later. -->
-		<tomcat.version>11.0.26</tomcat.version>
-		<!-- Security fixes including the Jackson advisories published through 2026-10-02.
-		     Keep the Jackson modules aligned until the Boot BOM supplies this patch. -->
-		<jackson-bom.version>3.1.7</jackson-bom.version>
 	</properties>
 
 	<dependencies>

@@ -167,6 +167,8 @@ class PreAuthenticationSecurityTest {
     void successfulChallengeRotatesSessionClearsTemporaryStateAndSelectsBusiness(String method) {
         MockHttpSession session = login();
         String previousId = session.getId();
+        // The challenge arrives with the session cookie issued at login.
+        request.setRequestedSessionId(previousId);
         UUID businessId = UUID.randomUUID();
         when(memberships.findByUserId(user.getId())).thenReturn(List.of(
                 new BusinessMembership(user.getId(), businessId, MembershipRole.OWNER, MembershipStatus.ACTIVE)));
