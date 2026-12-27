@@ -100,6 +100,8 @@ public class SecurityConfig {
                         .csrfTokenRepository(tokenRepository)
                         .csrfTokenRequestHandler(requestHandler)
                         .ignoringRequestMatchers("/api/auth/password-reset/**")
+                        // Meta webhook: no browser session; authenticated by X-Hub-Signature-256 HMAC instead.
+                        .ignoringRequestMatchers("/api/whatsapp/webhook")
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -119,6 +121,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/change-password").permitAll()
                         .requestMatchers("/api/auth/mfa/**").permitAll()
+                        .requestMatchers("/api/whatsapp/webhook").permitAll()
                         .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()
@@ -134,17 +137,17 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.security.cors.allowed-origins:http://localhost:3000}") String allowedOrigins
+            @Value("${app.security.cors.allowed-origins:http://localhost:3000}") String allowedOrigins,
+            org.springframework.core.env.Environment environment
     ) {
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty() && !"*".equals(s) && !"null".equalsIgnoreCase(s))
-                .toList();
+        // Tunnel/demo origins must be configured explicitly (CORS_ALLOWED_ORIGINS); nothing broad is trusted by default.
+        List<String> origins = CorsOriginPolicy.parse(allowedOrigins,
+                environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod | production")));
         if (origins.isEmpty()) {
-            configuration.setAllowedOrigins(List.of());
+            configuration.setAllowedOriginPatterns(List.of());
         } else {
-            configuration.setAllowedOrigins(origins);
+            configuration.setAllowedOriginPatterns(origins);
         }
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN", "Authorization", "Accept", "Origin", "X-Requested-With", "X-Request-ID"));

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -15,23 +15,50 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  MessageCircle,
+  Calculator,
+  FileText,
+  FolderKanban,
+  Receipt,
+  ReceiptText,
+  FlaskConical,
+  Boxes,
+  Package,
+  Target,
+  Lightbulb,
+  CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { productCopy } from "@/lib/i18n/translations/product";
 import { useLanguage } from "@/lib/i18n/context";
 import { isDemoMode } from "@/lib/api/config";
 import { useSession } from "@/components/auth/SessionProvider";
+import { recordsEn, recordsUr } from '@/components/records/records-copy';
 import { routePermission } from "@/lib/api/navigation";
+import { useConfiguration } from '@/components/configuration/ConfigurationProvider';
+import { FinancialWorkspaceLinks } from './FinancialWorkspaceLinks';
+import { unifiedCopy } from '@/lib/i18n/translations/unified';
+import { phaseTwoCopy } from '@/lib/i18n/translations/phase-two';
+import { estimatesCopy } from '@/lib/i18n/translations/estimates';
+import { reportsCopy } from '@/lib/i18n/translations/reports';
+import { projectsCopy } from '@/lib/i18n/translations/projects';
+import { samplesCopy } from '@/lib/i18n/translations/samples';
+import { commercialCopy } from '@/lib/i18n/translations/commercial';
+import { inventoryCopy } from '@/lib/i18n/translations/inventory';
 
 export interface SidebarProps {
   className?: string;
+  /** Collapse state is owned by AppShell so the content offset always matches the sidebar width. */
+  isCollapsed: boolean;
+  onToggleCollapsed: () => void;
 }
 
-export function Sidebar({ className }: SidebarProps) {
+export function Sidebar({ className, isCollapsed, onToggleCollapsed }: SidebarProps) {
   const pathname = usePathname();
-  const { can } = useSession();
-  const allowed = (path:string) => { const permission=routePermission(path); return isDemoMode || !permission || can(permission); };
-  const { t, direction } = useLanguage();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const { can, business } = useSession();
+  const configuration = useConfiguration();
+  const allowed = (path:string) => { const permission=routePermission(path); return isDemoMode || ((!permission || can(permission)) && (configuration?.allowsRoute(path) ?? true)); };
+  const { t, direction, locale } = useLanguage(); const copy = phaseTwoCopy(locale);
 
   const navItems = [
     {
@@ -40,7 +67,7 @@ export function Sidebar({ className }: SidebarProps) {
       icon: LayoutDashboard,
     },
     {
-      label: t.nav.monthlyRecords,
+      label: t.nav.records,
       href: "/records",
       icon: CalendarCheck,
     },
@@ -49,9 +76,20 @@ export function Sidebar({ className }: SidebarProps) {
       href: "/health/components",
       icon: FileBarChart2,
     },
+    ...(!isDemoMode ? [{ label: estimatesCopy(locale).nav, href: '/estimates', icon: Calculator }] : []),
+    ...(!isDemoMode ? [{ label: reportsCopy(locale).nav, href: '/reports', icon: FileText }] : []),
+    ...(!isDemoMode ? [{ label: projectsCopy(locale).nav, href: '/projects', icon: FolderKanban }] : []),
+    ...(!isDemoMode ? [{ label: samplesCopy(locale).nav, href: '/samples', icon: FlaskConical }] : []),
+    ...(!isDemoMode ? [{ label: commercialCopy(locale).kinds.INVOICE.nav, href: '/invoices', icon: Receipt }] : []),
+    ...(!isDemoMode ? [{ label: commercialCopy(locale).kinds.BILL.nav, href: '/bills', icon: ReceiptText }] : []),
+    ...(!isDemoMode ? [{ label: inventoryCopy(locale).nav, href: '/inventory', icon: Boxes }] : []),
+    ...(!isDemoMode ? [{ label: productCopy(locale).nav.stock, href: '/inventory/stock', icon: Package }] : []),
+    ...(!isDemoMode ? [{ label: productCopy(locale).nav.planning, href: '/planning', icon: Target }] : []),
+    ...(!isDemoMode ? [{ label: productCopy(locale).nav.intelligence, href: '/intelligence', icon: Lightbulb }] : []),
+    ...(!isDemoMode ? [{ label: productCopy(locale).nav.calendar, href: '/operations/calendar', icon: CalendarDays }] : []),
     {
-      label: t.nav.addData,
-      href: "/records/new",
+      label: (locale === 'ur' ? recordsUr : recordsEn).add,
+      href: "/records?add=1",
       icon: PlusCircle,
     },
     {
@@ -72,6 +110,7 @@ export function Sidebar({ className }: SidebarProps) {
   ];
 
   const secondaryNavItems = [
+    ...(!isDemoMode ? [{ label: copy.ask, href: '/ask-finsight', icon: MessageCircle }] : []),
     {
       label: t.nav.search,
       href: "/search",
@@ -88,7 +127,7 @@ export function Sidebar({ className }: SidebarProps) {
 
   return (
     <aside
-      aria-label="Primary Navigation"
+      aria-label={unifiedCopy(locale).navigation}
       className={cn(
         "hidden md:flex flex-col fixed inset-y-0 z-30 bg-[var(--color-surface-card)] border-[var(--color-border-default)] transition-all duration-200",
         isRTL ? "right-0 border-l" : "left-0 border-r",
@@ -102,7 +141,7 @@ export function Sidebar({ className }: SidebarProps) {
           href="/"
           className="flex items-center gap-2.5 overflow-hidden focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary)] rounded-[var(--radius-sm)]"
         >
-          {/* Authoritative FinSight Logo Artwork (Blue Growth Bars + Navy Wordmark) */}
+          {/* Authoritative Zarwia Logo Artwork (Blue Growth Bars + Navy Wordmark) */}
           <div className="flex items-end gap-[3px] h-6 shrink-0" aria-hidden="true">
             <span className="w-[5px] h-3 bg-[#4F6BF5] rounded-full" />
             <span className="w-[5px] h-4.5 bg-[#3B54E6] rounded-full" />
@@ -115,7 +154,7 @@ export function Sidebar({ className }: SidebarProps) {
           {!isCollapsed && (
             <div className="flex flex-col leading-none">
               <span className="font-heading font-extrabold text-[19px] tracking-tight text-[#030E2E]">
-                FinSight
+                Zarwia
               </span>
               <span className="text-[10px] text-[var(--color-text-muted)] font-medium tracking-wide uppercase mt-0.5">
                 Financial Health
@@ -127,8 +166,8 @@ export function Sidebar({ className }: SidebarProps) {
         {/* Sidebar Collapse Toggle Button */}
         <button
           type="button"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={onToggleCollapsed}
+          aria-label={isCollapsed ? unifiedCopy(locale).expand : unifiedCopy(locale).collapse}
           className="hidden lg:flex items-center justify-center w-7 h-7 rounded-[var(--radius-md)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary)]"
         >
           {isCollapsed ? (
@@ -141,14 +180,16 @@ export function Sidebar({ className }: SidebarProps) {
 
       {/* Main Navigation Items */}
       <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
-        {navItems.filter((item) => allowed(item.href)).map((item) => {
-          const isActive = pathname === item.href;
+        {navItems.filter((item) => allowed(item.href) && (item.href !== '/records?add=1' || isDemoMode || (business?.membershipStatus === 'ACTIVE' && ['OWNER','ACCOUNTANT'].includes(business.role)))).map((item) => {
+          const isActive = !item.href.includes('?') && (pathname === item.href || (item.href === '/records' && pathname.startsWith('/records/')) || (['/projects', '/samples', '/estimates', '/invoices', '/bills', '/inventory'].includes(item.href) && pathname.startsWith(`${item.href}/`) && !(item.href === '/inventory' && pathname.startsWith('/inventory/stock'))));
           const Icon = item.icon;
 
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
               title={isCollapsed ? item.label : undefined}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-[14px] font-medium transition-colors select-none",
@@ -163,6 +204,7 @@ export function Sidebar({ className }: SidebarProps) {
             </Link>
           );
         })}
+        {!isCollapsed && <FinancialWorkspaceLinks />}
       </nav>
 
       {/* Secondary Bottom Navigation (Settings & Help) */}
@@ -175,6 +217,8 @@ export function Sidebar({ className }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
               title={isCollapsed ? item.label : undefined}
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-[var(--radius-md)] text-[13px] font-medium transition-colors select-none",

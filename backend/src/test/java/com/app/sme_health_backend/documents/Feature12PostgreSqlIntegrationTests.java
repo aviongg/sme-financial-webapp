@@ -53,12 +53,18 @@ class Feature12PostgreSqlIntegrationTests extends com.app.sme_health_backend.tes
     @Autowired
     private com.app.sme_health_backend.identity.repository.BusinessRepository businessRepository;
 
+    @Autowired private com.app.sme_health_backend.identity.repository.AppUserRepository userRepository;
+    private UUID actorUserId;
     private UUID testUserId;
     private final List<UUID> createdDocIds = new ArrayList<>();
     private final List<UUID> createdRecordIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
+        com.app.sme_health_backend.identity.entity.AppUser actor = new com.app.sme_health_backend.identity.entity.AppUser();
+        actor.setEmail("f12." + UUID.randomUUID() + "@example.test");
+        actor.setFullName("Feature 12 actor"); actor.setPasswordHash("test-only-unused-password");
+        actorUserId = userRepository.saveAndFlush(actor).getId();
         testUserId = UUID.randomUUID();
         businessRepository.save(new com.app.sme_health_backend.identity.entity.Business(testUserId, "ACTIVE"));
         BusinessProfile profile = new BusinessProfile();
@@ -70,29 +76,7 @@ class Feature12PostgreSqlIntegrationTests extends com.app.sme_health_backend.tes
         businessProfileRepository.save(profile);
     }
 
-    @AfterEach
-    void tearDown() {
-        for (UUID docId : createdDocIds) {
-            try {
-                documentRepository.deleteById(docId);
-            } catch (Exception ignored) {}
-        }
-        for (UUID recId : createdRecordIds) {
-            try {
-                monthlyRecordRepository.deleteById(recId);
-            } catch (Exception ignored) {}
-        }
-        try {
-            List<ScoreResult> scores = scoreResultRepository.findByUserIdOrderByMonthDesc(testUserId);
-            scoreResultRepository.deleteAll(scores);
-        } catch (Exception ignored) {}
-        try {
-            businessProfileRepository.deleteById(testUserId);
-        } catch (Exception ignored) {}
-        try {
-            businessRepository.deleteById(testUserId);
-        } catch (Exception ignored) {}
-    }
+    // Immutable provenance fixtures live until the disposable PostgreSQL database is destroyed.
 
     @Test
     void verifyV7MetadataAndJsonbPersistenceSatisfiesV1Constraints() {
@@ -155,16 +139,17 @@ class Feature12PostgreSqlIntegrationTests extends com.app.sme_health_backend.tes
         assertEquals(0, secondClaim, "Second claim on already processing document must return 0");
 
         // 2. Conditional transition: processing -> extracted succeeds
+        LocalDateTime attempt = documentRepository.findById(docId).orElseThrow().getProcessingStartedAt();
         String json = "{\"amount\":5000}";
-        int saveDraft = documentRepository.saveDraftIfStatus(docId, DocumentStatus.processing, DocumentStatus.extracted, json);
+        int saveDraft = documentRepository.saveDraftIfStatus(docId, DocumentStatus.processing, DocumentStatus.extracted, json, attempt);
         assertEquals(1, saveDraft, "Must transition processing -> extracted");
 
         // 3. Conditional transition from wrong state fails
-        int invalidSave = documentRepository.saveDraftIfStatus(docId, DocumentStatus.processing, DocumentStatus.extracted, json);
+        int invalidSave = documentRepository.saveDraftIfStatus(docId, DocumentStatus.processing, DocumentStatus.extracted, json, attempt);
         assertEquals(0, invalidSave, "Transition from processing -> extracted must fail when status is already extracted");
 
         // 4. failIfStatus conditional predicate
-        int invalidFail = documentRepository.failIfStatus(docId, DocumentStatus.processing, DocumentStatus.failed, "timeout");
+        int invalidFail = documentRepository.failIfStatus(docId, DocumentStatus.processing, DocumentStatus.failed, "timeout", attempt);
         assertEquals(0, invalidFail, "failIfStatus must return 0 when document is not in processing status");
     }
 
@@ -193,7 +178,7 @@ class Feature12PostgreSqlIntegrationTests extends com.app.sme_health_backend.tes
     }
 
     @Test
-    void verifyConfirmationAppliesContributionRescoresAndEnforcesIdempotency() {
+    void verifyConfirmationIsEvidenceOnlyAndEnforcesIdempotency() {
         String month = "2026-03";
 
         // Create base monthly record for scoring
@@ -239,30 +224,26 @@ class Feature12PostgreSqlIntegrationTests extends com.app.sme_health_backend.tes
         );
 
         // 1. First confirmation
-        UploadedDocument confirmedDoc = confirmationService.confirmDocument(testUserId, docId, confirmReq);
+        UploadedDocument confirmedDoc = confirmationService.confirmDocument(testUserId, docId, actorUserId, confirmReq);
         assertEquals(DocumentStatus.confirmed, confirmedDoc.getProcessingStatus());
         assertEquals(month, confirmedDoc.getLinkedMonth());
         assertNotNull(confirmedDoc.getConfirmedAt());
         assertNotNull(confirmedDoc.getConfirmedData());
         assertTrue(confirmedDoc.getConfirmedData().contains("15000.00"));
 
-        // Verify monthly record updated by contribution
+        // V52 transaction-driven model: a confirmed scan is evidence, not a monthly figure. The month is unchanged.
         MonthlyRecord updatedRecord = monthlyRecordRepository.findByUserIdAndMonth(testUserId, month).orElseThrow();
-        assertEquals(0, new BigDecimal("115000.00").compareTo(updatedRecord.getRevenue()), "Revenue should increase from 100000 to 115000");
-        assertEquals(0, new BigDecimal("115000.00").compareTo(updatedRecord.getCashInflow()), "Cash inflow should increase from 100000 to 115000");
-
-        // Verify affected ScoreResult was recalculated
-        Optional<ScoreResult> score = scoreResultRepository.findByUserIdAndMonth(testUserId, month);
-        assertTrue(score.isPresent(), "ScoreResult should be recalculated and saved for affected month");
+        assertEquals(0, new BigDecimal("100000.00").compareTo(updatedRecord.getRevenue()), "Confirmation must not add revenue");
+        assertEquals(0, new BigDecimal("100000.00").compareTo(updatedRecord.getCashInflow()), "Confirmation must not add cash");
 
         // 2. Duplicate confirmation attempt must be rejected idempotently
         assertThrows(DocumentAlreadyConfirmedException.class, () ->
-                confirmationService.confirmDocument(testUserId, docId, confirmReq)
+                confirmationService.confirmDocument(testUserId, docId, actorUserId, confirmReq)
         );
 
         // Verify monthly record was NOT double-posted
         MonthlyRecord postCheckRecord = monthlyRecordRepository.findByUserIdAndMonth(testUserId, month).orElseThrow();
-        assertEquals(0, new BigDecimal("115000.00").compareTo(postCheckRecord.getRevenue()), "Revenue must NOT double post on duplicate confirm");
-        assertEquals(0, new BigDecimal("115000.00").compareTo(postCheckRecord.getCashInflow()), "Cash inflow must NOT double post on duplicate confirm");
+        assertEquals(0, new BigDecimal("100000.00").compareTo(postCheckRecord.getRevenue()), "Revenue must stay unchanged");
+        assertEquals(0, new BigDecimal("100000.00").compareTo(postCheckRecord.getCashInflow()), "Cash inflow must stay unchanged");
     }
 }

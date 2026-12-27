@@ -9,11 +9,14 @@ import java.util.UUID;
 public class MonthlyRecordResponse {
 
     private UUID id;
+    private Long version;
+    public Long getVersion() { return version; }
     private UUID businessId;
     private String month;
 
     private BigDecimal cashInflow;
     private BigDecimal cashOutflow;
+    private BigDecimal netCashFlow;
     private BigDecimal revenue;
     private BigDecimal cogs;
     private BigDecimal operatingExpenses;
@@ -28,15 +31,31 @@ public class MonthlyRecordResponse {
     private String financingType;
     private LocalDateTime updatedAt;
 
+    private String source;
+    private String projectionVersion;
+    private Boolean periodComplete;
+    private java.time.Instant projectedAt;
+    private java.util.List<String> coverageNotes = java.util.List.of();
+
+    public String getSource() { return source; }
+    public String getProjectionVersion() { return projectionVersion; }
+    public Boolean getPeriodComplete() { return periodComplete; }
+    public java.time.Instant getProjectedAt() { return projectedAt; }
+    public java.util.List<String> getCoverageNotes() { return coverageNotes; }
+
     public static MonthlyRecordResponse fromEntity(MonthlyRecord record) {
         MonthlyRecordResponse response = new MonthlyRecordResponse();
 
         response.id = record.getId();
+        response.version = record.getVersion();
         response.businessId = record.getUserId();
         response.month = record.getMonth();
 
         response.cashInflow = record.getCashInflow();
         response.cashOutflow = record.getCashOutflow();
+        if (record.getCashInflow() != null && record.getCashOutflow() != null) {
+            response.netCashFlow = record.getCashInflow().subtract(record.getCashOutflow());
+        }
         response.revenue = record.getRevenue();
         response.cogs = record.getCogs();
         response.operatingExpenses = record.getOperatingExpenses();
@@ -50,6 +69,13 @@ public class MonthlyRecordResponse {
 
         response.financingType = record.getFinancingType();
         response.updatedAt = record.getUpdatedAt();
+        response.source = record.getSource();
+        response.projectionVersion = record.getProjectionVersion();
+        response.periodComplete = record.getPeriodComplete();
+        response.projectedAt = record.getProjectedAt();
+        if (record.getCoverageNotes() != null && !record.getCoverageNotes().isBlank()) {
+            response.coverageNotes = java.util.List.of(record.getCoverageNotes().split(","));
+        }
 
         return response;
     }
@@ -72,6 +98,10 @@ public class MonthlyRecordResponse {
 
     public BigDecimal getCashOutflow() {
         return cashOutflow;
+    }
+
+    public BigDecimal getNetCashFlow() {
+        return netCashFlow;
     }
 
     public BigDecimal getRevenue() {

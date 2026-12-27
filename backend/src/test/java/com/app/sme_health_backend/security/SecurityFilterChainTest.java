@@ -21,7 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// The tunnel pattern is opted in explicitly, as scripts/start-demo.ps1 does; it is no longer a code default.
+@SpringBootTest(properties = "app.security.cors.allowed-origins=http://localhost:3000,https://*.trycloudflare.com")
 @AutoConfigureMockMvc // Runs WITH full security filter chain
 class SecurityFilterChainTest extends com.app.sme_health_backend.testsupport.DisposablePostgres {
 
@@ -75,6 +76,17 @@ class SecurityFilterChainTest extends com.app.sme_health_backend.testsupport.Dis
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
+    @Test
+    @DisplayName("Allowed CORS origin matching pattern is granted CORS headers")
+    void testPatternCorsOrigin() throws Exception {
+        mockMvc.perform(options("/api/auth/csrf")
+                        .header("Origin", "https://offering-forums-marathon-calibration.trycloudflare.com")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://offering-forums-marathon-calibration.trycloudflare.com"))
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
     }
 
