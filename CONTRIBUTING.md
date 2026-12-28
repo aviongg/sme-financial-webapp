@@ -12,8 +12,9 @@ They replace older instructions elsewhere in this repository about where to work
   or `docs/fatima/metric-definitions`. Types are `feat`, `fix`, `docs`, `test`, `chore` and `ci`.
   A name set by a tool, such as `claude/...`, is fine too.
 - One branch holds one coherent piece of work with its tests and documentation. Do not split it into
-  tiny pull requests, and do not mix unrelated changes. Aim to merge within a few days, then delete that branch. The older branches
-  from before v3.1 stay until Fatima approves their cleanup.
+  tiny pull requests, and do not mix unrelated changes.
+- Aim to merge within a few days, then delete that branch. The older branches from before v3.1 stay until
+  Fatima approves their cleanup.
 - Never force-push a branch the other person has used or reviewed.
 - `dev/fatima` and `dev/suleman` are retired. Do not start new work on them.
 
@@ -32,7 +33,6 @@ They replace older instructions elsewhere in this repository about where to work
   weaken a test to get there.
 - Squash-merge ordinary work. Use a merge commit only when the branch history must survive, such
   as the v3.1 integration.
-- The merge rules are below.
 - `main` must always work. If a merge breaks it, revert it with a pull request first and repair it after.
 
 ## Merging
@@ -40,21 +40,25 @@ They replace older instructions elsewhere in this repository about where to work
 **Routine changes** need no further go-ahead. The author, or an assistant working for them, may merge once:
 
 - the other developer has approved the final version and every comment is resolved;
-- all required checks pass, and any other failing check fails for the same known reason on `main`; and
+- all required checks pass. If another check fails, the pull request names the documented problem that already
+  exists on `main`, and shows that the change neither causes it nor makes it worse; and
 - nothing in the list below applies.
 
 **These also need a clear yes from both developers in the pull request.** The reviewer's approval is one,
 and the author's written comment is the other. An assistant never writes that comment for them:
 
-- accounting, tax or recognition policy, or a formula behind a reported figure;
+- any financial calculation, or accounting, tax or recognition policy;
 - a database migration, or anything that changes or deletes stored data;
-- login, permissions, business separation, encryption or secrets;
+- authentication, permissions, business separation, encryption or secrets;
 - a security exception, or a known advisory left open for longer than the times below;
 - a breaking API change, a major dependency upgrade, or a change to product scope or architecture;
 - CI workflows, required checks, `CODEOWNERS` or this policy.
 
-If it is unclear which kind a change is, treat it as the second. Merging is not permission to deploy.
-Production deployment, real customer data and repository settings are always decided separately.
+If it is unclear which kind a change is, treat it as the second. Never bypass branch protection,
+make up a review or accept a new security vulnerability without saying so.
+
+Merging is not permission to deploy. Production deployment, real customer data, repository settings and
+destructive actions, such as deleting branches or tags, are always decided separately.
 
 ## Who leads what
 
