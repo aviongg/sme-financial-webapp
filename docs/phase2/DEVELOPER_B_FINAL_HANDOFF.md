@@ -1,5 +1,7 @@
 # Developer-B final handoff
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 31 October 2026 (Asia/Karachi). Operational summary for Developer-A integration; details live in [IMPLEMENTATION_STATE.md](IMPLEMENTATION_STATE.md), [FEATURE_REGISTER.md](FEATURE_REGISTER.md) and the [evidence JSON](verification/2026-10-31-dev-b-integration-v35-v37.json).
 
 **Not claimed:** Developer-A review, production acceptance, or full accounting scope for any feature.

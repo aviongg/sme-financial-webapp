@@ -1,5 +1,7 @@
 # Current Phase 2 implementation state
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 ## Zarwia v3.1 presentation application completion — 17 November 2026 (Asia/Karachi)
 
 User-authorized isolated branch `integration/finsight-production-candidate-v3.1`,

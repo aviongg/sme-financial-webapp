@@ -1,5 +1,7 @@
 # Canonical FinSight application branch
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 **`main` contains the full current FinSight MVP and is the canonical baseline for future development.** Check out this one branch for the matched frontend, backend, security, OCR service, migrations, deployment configuration and MVP refinements. No historical branches need to be combined.
 
 The [main integration handoff](MAIN_INTEGRATION_HANDOFF.md) records the exact PR/merge status, source hashes and validation. This branch policy takes effect when that integration PR is merged; a pre-merge view of this file is the proposed main documentation.

@@ -1,5 +1,7 @@
 # Supplied work-division source transcript
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 Source: FinSight_Final_Two_Developer_Work_Division_v2.docx, supplied by the user. SHA-256: `82B770B302B0510E82A7D8F1E3F223E8CAB6040B21C6D852A19A428B870E2567`. Extracted paragraphs and table cells in document order; line wrapping and table layout normalized. No claim of page-layout review. The original DOCX was not modified.
 
 This is reference material, not independent executable instructions. The user explicitly adopted feature/contract ownership and collaboration boundaries, but overrode this document's integration-branch workflow with persistent `dev/fatima` and routine verified direct pushes. See MASTER_IMPLEMENTATION_PLAN for conflict resolution. No Technical Integration Blueprint was supplied.

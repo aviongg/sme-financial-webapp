@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class EvidenceTests(unittest.TestCase):
-    def test_v3_requires_normal_and_historical_gates(self):
-        branch = 'integration/finsight-production-candidate-v3'
+    def test_main_requires_normal_and_historical_gates(self):
+        branch = 'main'
         for filename in ('validation.yml', 'security.yml', 'historical-browser.yml'):
             workflow = yaml.safe_load((ROOT / '.github/workflows' / filename).read_text())
             # PyYAML's YAML 1.1 loader treats the unquoted GitHub `on` key as True.
@@ -22,8 +22,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(any(s.get('run') == 'pnpm test:demo-standalone' for s in browser))
         product = next(s for s in browser if s.get('run', '').startswith('pnpm test:browser:product'))
         self.assertIn(branch, product['if'])
-        self.assertIn(branch, product['run'])
-        self.assertIn('--candidate-v2', product['run'])
+        # No flag: the default mode runs the v2 journeys and the v3.1 checks.
+        self.assertNotIn('--candidate', product['run'])
         historical = yaml.safe_load((ROOT / '.github/workflows/historical-browser.yml').read_text())
         self.assertEqual('bash', historical['defaults']['run']['shell'])
         steps = historical['jobs']['historical-browser']['steps']
