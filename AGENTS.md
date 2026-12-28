@@ -11,10 +11,15 @@ The product was called FinSight, and much of the code and documentation still us
    `integration/`, `handoff/` and `candidate` branches are history. Do not work on them.
 2. Do one bounded task per branch, and stay within what the person asked for.
 3. Open a pull request into `main`. Never push to `main`, approve a pull request or force-push a shared
-   branch. Merge, or delete a branch or tag, only when a developer asks for that exact step.
-4. Preserve work you did not create. Check `git status` first, stage files by name, and never reset,
+   branch. Merge only as [CONTRIBUTING.md](CONTRIBUTING.md#merging) allows. Delete a branch or tag only
+   when a developer asks for that exact step.
+4. Do routine work without asking at each step: branch, implement approved requirements, test, commit, push
+   the branch, open the pull request and fix ordinary failures. Finish the work before requesting review.
+   Record assumptions in the pull request. Stop and ask about the items CONTRIBUTING.md lists as needing
+   both developers, unapproved features, possible loss of work, and anything that affects cost or ownership.
+5. Preserve work you did not create. Check `git status` first, stage files by name, and never reset,
    clean, stash or overwrite someone else's changes.
-5. Give each assistant working at the same time its own branch and its own checkout or worktree.
+6. Give each assistant working at the same time its own branch and its own checkout or worktree.
 
 ## 2. Who leads what
 
