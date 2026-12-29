@@ -1,11 +1,11 @@
 # Feature-specific prompt format
 
-No F01–F13 implementation prompt is issued by this onboarding. When the user asks for one, fetch and inspect the current dev/fatima source and state, then save one current `Fxx_<name>.md` here. A prompt must be copy-ready and self-contained, tied to the inspected commit, and state which details must be refreshed before execution. Do not use stale migration numbers or request rebuilding already implemented slices.
+No F01–F13 implementation prompt is issued by this onboarding. When the user asks for one, fetch and inspect the current `main` source and state, then save one current `Fxx_<name>.md` here. A prompt must be copy-ready and self-contained, tied to the inspected commit, and state which details must be refreshed before execution. Do not use stale migration numbers or request rebuilding already implemented slices.
 
 Use this structure, filling concrete feature facts instead of leaving placeholders in the delivered prompt:
 
 1. **Assignment:** exact feature/slice, business outcome and real final user journey; owner B and A review boundaries. For A-owned requests, explicitly identify ownership and obtain any necessary reassignment rather than silently treating it as B work.
-2. **Repository:** aviongg/sme-financial-webapp, persistent dev/fatima, current inspected remote SHA/date, fetch/status/divergence rules, preserved user work, no main PR/force push.
+2. **Repository:** aviongg/sme-financial-webapp, a short-lived branch from `main` as CONTRIBUTING.md describes, current inspected `main` SHA/date, preserved user work, delivery by reviewed pull request, no force push.
 3. **Required reading:** AGENTS, current state/register/workflow, relevant package sections, Cxx versions, Pxx approved decisions, security/source audit and existing implementation references.
 4. **Readiness:** exact implemented producer services/commits, frozen schemas/approval evidence, missing dependencies and independent allowed work; state a required approval/dependency stop before any blocked financial consequence.
 5. **Existing code:** verified concrete reusable controllers/services/DTOs/entities/frontend paths and partial implementation; explain what to extend and preserve.

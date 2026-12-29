@@ -1,38 +1,14 @@
-# Antigravity Backend Working Instructions (Phase 2)
+# Backend rules for AI assistants
 
-**Version:** `1.1`  
-**Date:** 14 October 2026  
-**Owner:** Antigravity (Developer A Backend & Checkpoint Git Coordinator)  
-**Location:** `backend/`  
-**Shared Branch:** `dev/suleman`  
-
----
-
-## 1. Scope & Ownership
-
-*   Antigravity owns Developer A backend architecture and implementation:
-    *   **F01:** Accounts, transactions, ledger movements, monthly aggregation, cutover.
-    *   **F03:** Counterparties, obligations, receivables/payables, payment allocations, aging.
-    *   **F07:** Project cash plan, funding gap calculator, scenario modeling.
-    *   **F10:** Salesperson role permissions, row-level authorization, commission calculation.
-    *   **F11:** Multi-currency, locked historical exchange rates, realized FX, gateway fees.
-    *   **F12A:** Bank statement staging, reconciliation matching, recurring rule engine.
-    *   **Intelligence:** Deterministic risk rules, financing schedules, read-only `FinancialQueryFacade`.
-*   Antigravity acts as the sole Git coordinator at explicit paused checkpoints.
+Read [the repository rules](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) first. They cover
+branches, reviews, ownership and migration numbers. This file adds rules for `backend/`.
 
 ---
 
 ## 2. Package Architecture & Code Conventions
 
 1.  **Package-by-Feature Layout:**
-    *   Organize code into clean domain feature packages under `com.app.sme_health_backend`:
-        *   `accounting/` (F01: accounts, transactions, movements, cutover, aggregation)
-        *   `obligation/` (F03: counterparties, obligations, payments, aging)
-        *   `liquidity/` (F07: cash plans, funding gap calculator, scenarios)
-        *   `commission/` (F10: salesperson scope, commission rules, recognition)
-        *   `currency/` (F11: currency configs, exchange rates, settlement)
-        *   `operations/` (F12A: statement imports, reconciliation, recurring)
-        *   `facade/` (Intelligence: read-only FinancialQueryFacade)
+    *   Organize code into the existing domain packages under `com.app.sme_health_backend`, such as `accounting`, `obligation`, `commercial`, `inventory`, `fx`, `reconciliation` and `scoring`. Look for the package that already owns the concept before adding one.
     *   Keep entities, repositories, services, DTOs, and controllers grouped within their respective domain package.
 2.  **Server-Side Tenant Isolation:**
     *   Always resolve the tenant identity on the server using `ActiveBusinessContext.getRequiredContext(request)`.
@@ -40,7 +16,7 @@
     *   Enforce object-level tenant boundaries on every repository query (e.g., `findByBusinessIdAndId`). Querying an entity belonging to another business must return `404 Not Found` (never `403`), preventing resource enumeration.
 3.  **Role-Based Access Control (RBAC):**
     *   Check explicit permissions via `BusinessAuthorizationService.requirePermission(request, BusinessPermission.X)`.
-    *   Respect existing roles: `OWNER`, `ACCOUNTANT`, `MANAGER`, `VIEWER`, and future `SALESPERSON`.
+    *   Respect existing roles: `OWNER`, `ACCOUNTANT`, `MANAGER`, `VIEWER` and `SALESPERSON`.
 4.  **Monetary Math & Currency Scale Discipline:**
     *   Never use `double` or `float` for monetary amounts or rates.
     *   Use `BigDecimal` exclusively.
@@ -52,9 +28,9 @@
 
 ## 3. Database & Migration Discipline
 
-1.  **Flyway Migrations (V1–V17 are Immutable):**
-    *   Existing migrations `V1` through `V17` are committed and must never be altered, renamed, or reordered.
-    *   New migrations begin at `V18` or higher and **must be globally reserved in agreement with Fatima**. Never assume a migration number is available merely because it is absent locally.
+1.  **Flyway Migrations (V1–V52 are Immutable):**
+    *   Existing migrations `V1` through `V52` are committed and must never be altered, renamed, or reordered.
+    *   New migrations begin at `V53`, and **Suleman allocates each number**. Never assume a migration number is available merely because it is absent locally.
 2.  **Two-Plane Database Security Architecture:**
     *   **Plane 2 (Migrator):** `finsight_migrator` has DDL privileges to execute Flyway migrations (`application-migrate.properties`).
     *   **Plane 3 (Runtime):** `finsight_app` has restricted DML privileges only (SELECT, INSERT, UPDATE, DELETE). `V15` strictly revokes all access to `flyway_schema_history` from `finsight_app`.
@@ -73,7 +49,7 @@
     *   Financial posting endpoints must enforce business-scoped `Idempotency-Key` tracking backed by durable persistence (`financial_idempotency_records`).
     *   Replay with identical payload returns the cached result; replay with conflicting payload returns HTTP `409 Conflict` (`ERROR_IDEMPOTENCY_CONFLICT`).
 3.  **Shared Files & Coordination:**
-    *   Changes to shared domain services (e.g., `MonthlyRecordService.java`, `BusinessPermission.java`, `application.properties`) require prior coordination with Fatima where her domain or interface is affected.
+    *   Changes to shared domain services (e.g., `MonthlyRecordService.java`, `BusinessPermission.java`, `application.properties`) require prior coordination with the other developer where their domain or interface is affected.
 4.  **Audit Trail:**
     *   Every financial state transition, posting, reversal, and balance adjustment must write an audit record via `SecurityAuditService`.
 

@@ -1,5 +1,7 @@
 # FinSight Phase 2 master implementation plan
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 Prepared 10 October 2026 (Asia/Karachi) from the actual integrated MVP and Final Two-Developer Work Division v2.0. This is an implementation **design and onboarding baseline**, not a claim that Phase 2 is built, contracts are signed, or production is accepted. The current contributor is **Developer B**. Start with [implementation state](IMPLEMENTATION_STATE.md) for current tests, remote identity, blockers and next actions.
 
 ## 1. Evidence, authority and scope
