@@ -1,0 +1,98 @@
+{
+  "fixture": "posting-modes",
+  "version": 1,
+  "synthetic": true,
+  "description": "What must happen to the user's action and to the ledger when a posting succeeds or fails, in each mode. Every PostingPort implementation must pass every case on real PostgreSQL. Counts are the change made by the case.",
+  "cases": [
+    {
+      "case": "balanced",
+      "given": "A valid event",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "POSTED", "journalsAdded": 1, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "POSTED", "journalsAdded": 1, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "unbalanced-journal",
+      "given": "A faulty rule writes a journal that does not balance, which only the deferred database constraint catches",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "SHADOW_FAILED", "journalsAdded": 0, "failuresRecorded": 1 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "no-posting-rule",
+      "given": "No rule or account exists for the event",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "SHADOW_FAILED", "journalsAdded": 0, "failuresRecorded": 1 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "closed-period",
+      "given": "The accounting date is in a closed period",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "SHADOW_FAILED", "journalsAdded": 0, "failuresRecorded": 1 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "same-event-again",
+      "given": "The event already posted once in SHADOW or AUTHORITATIVE mode",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "ALREADY_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "ALREADY_POSTED", "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "same-event-at-once",
+      "given": "Two transactions send the same event at the same time; counts cover both",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "POSTED and ALREADY_POSTED", "journalsAdded": 1, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "POSTED and ALREADY_POSTED", "journalsAdded": 1, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "user-action-fails",
+      "given": "The user's own change breaks a database rule before posting. It must not be recorded as a posting failure",
+      "expected": {
+        "OFF": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "user-action-fails-after-posting",
+      "given": "The user's own change fails after a successful posting",
+      "expected": {
+        "OFF": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "failure-then-valid-event",
+      "given": "One user action sends an unbalanced event, then a valid one; the receipt is for the second",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "POSTED", "journalsAdded": 1, "failuresRecorded": 1 },
+        "AUTHORITATIVE": { "userAction": "ROLLED_BACK", "receipt": null, "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "two-valid-events",
+      "given": "One user action sends two valid events. The balance check must return to deferred after the first",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "POSTED", "journalsAdded": 2, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "POSTED", "journalsAdded": 2, "failuresRecorded": 0 }
+      }
+    }
+  ]
+}

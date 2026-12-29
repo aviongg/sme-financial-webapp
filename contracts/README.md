@@ -1,0 +1,72 @@
+# Financial contracts
+
+What the ledger, the modules that post to it, and everything that reads from it have agreed. Types and worked examples
+only: **nothing here is connected to the application yet**, and no ledger exists in `main`.
+
+- Backend types: `backend/src/main/java/com/app/sme_health_backend/financialcontracts/`
+- Frontend types: `frontend/src/lib/api/financial-contracts.ts`
+- Worked examples: `contracts/fixtures/`, read by the tests of both sides
+
+Both developers approve any change here, before the code that needs it. Adding an optional field keeps the version.
+Changing a meaning needs a new version. All data is made up.
+
+## Posting
+
+1. The module that owns a business action sends an `AccountingEvent` through `PostingPort`, inside its own database
+   transaction. It gives business facts. Only the ledger chooses accounts, debits and credits.
+2. Business, event type and source (type, id, line, revision) identify a posting. The same event posts once.
+3. Journals are never changed. A correction is a reversal, then a new entry.
+4. Normal verified actions post by rule. `MANUAL_JOURNAL`, `OPENING_BALANCE` and `EXCEPTIONAL_CORRECTION` need
+   `ApprovalEvidence`. A manual journal's `category` names an approved entry template, such as `ACCRUED_UTILITIES`.
+   Free-form account lines are not part of version 1.0.
+5. `taxDecisionId` stays null. Live tax is disabled until a qualified professional has approved the rules.
+
+### Modes and the failure boundary
+
+| Mode | Posting succeeds | Posting fails |
+| --- | --- | --- |
+| `OFF` | Nothing posts | Not applicable |
+| `SHADOW` | Journal kept | No journal, failure recorded, user's action still succeeds |
+| `AUTHORITATIVE` | Journal kept | The whole action is cancelled |
+
+A journal's balance is checked by a deferred constraint. Left deferred, it runs at commit, when the savepoint is gone,
+and cancels the user's action even in `SHADOW`. So the check runs inside the savepoint
+(`SET CONSTRAINTS … IMMEDIATE`) and then returns to deferred, or the next journal in the same transaction would fail on
+its first line. `ShadowPostingBoundaryPostgreSqlIT` proves each of these on PostgreSQL.
+`fixtures/posting-modes.json` lists the cases the real implementation must pass.
+
+A lost database connection or a failed commit still cancels the action in every mode. A savepoint cannot prevent that.
+
+### Approval
+
+The approver is an active owner or accountant, and is not the preparer. When the owner is the only eligible approver,
+they may approve their own entry with a written reason, and the audit log marks the exception. `fixtures/approvals.json`
+lists who may approve what.
+
+## Reading
+
+- Statements and metrics start from one `FinancialSnapshot`. `basis` says whether it came from the ledger or from
+  today's calculations, so consumers do not change when the ledger takes over.
+- Every figure has a state. An unknown figure is null with a reason, never zero.
+- `STALE` and `PROVISIONAL` figures are shown with a label. `CONFLICTING` shows no single figure.
+- Amounts are decimal strings with at most four decimals. Dates are `YYYY-MM-DD` in Asia/Karachi. Times are UTC.
+
+Trial balance, drilldown and reconciliation reads are added with the ledger reads package, S7. Tax types come with S9.
+
+## Fixtures
+
+| File | Proves |
+| --- | --- |
+| `trading-pkr` | The engineering business for Gates B, C and D: PKR only, no tax lines |
+| `trading-illustrative-tax` | The same business with the blueprint's 18% example. Arithmetic only: it approves no rate or treatment |
+| `services` | Receivables and accruals with no stock. No cost of sales is normal here |
+| `missing-cost` | One sale without a stock issue makes cost, profit, stock and equity unavailable |
+| `two-businesses` | One business can never see or total the other's figures |
+| `overdue-bills` | Overdue bills are assumed paid immediately unless rescheduled |
+| `posting-modes`, `approvals` | The posting and approval cases above |
+
+`accounts.json` names accounts for the fixtures only. It is not the product's chart of accounts, and these examples do
+not certify an accounting framework for any real business.
+
+Still to come, each with the package that needs it: closed-period reversal (S3), foreign currency (S5), loss-making and
+no-history businesses (F7), and construction (F9, after its revenue policy is approved separately).

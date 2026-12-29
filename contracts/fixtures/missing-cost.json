@@ -1,0 +1,244 @@
+{
+  "fixture": "missing-cost",
+  "version": 1,
+  "synthetic": true,
+  "description": "Two goods invoices, only one with its stock issued. The ledger balances, but cost, profit, stock and equity are unknown until M05's stock is issued.",
+  "businesses": [
+    {
+      "name": "Synthetic Missing Cost",
+      "businessId": "68aafe63-8bf3-5910-bdb4-8b41e4c32774",
+      "postings": [
+        {
+          "ref": "M01",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "CAPITAL_IN",
+            "source": { "type": "CAPITAL_ENTRY", "id": "c7f8b3c1-acdf-5efb-8b5c-e0b5ec16cca0", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-01",
+            "occurredAt": "2026-11-01T07:00:00Z",
+            "counterpartyId": null,
+            "projectId": null,
+            "components": [
+              {
+                "role": "CASH_IN",
+                "money": { "amount": "100000.00", "currency": "PKR" },
+                "cashAccountId": "3b8780a6-fe73-5db5-bba8-a6c1c5abf431",
+                "category": null
+              },
+              {
+                "role": "PRINCIPAL",
+                "money": { "amount": "100000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "OWNER_CAPITAL"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": []
+          },
+          "journal": [
+            { "account": "BANK", "debit": "100000.00" },
+            { "account": "CAPITAL", "credit": "100000.00" }
+          ]
+        },
+        {
+          "ref": "M02-bill",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "BILL_RECOGNISED",
+            "source": { "type": "SUPPLIER_BILL", "id": "0b826316-fbc0-5835-a3e5-b922ba6c0de7", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-02",
+            "occurredAt": "2026-11-02T07:00:00Z",
+            "counterpartyId": "6179a1e2-d8e4-5c12-9d58-d49c3b2f3d76",
+            "projectId": null,
+            "components": [
+              {
+                "role": "NET",
+                "money": { "amount": "60000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "STOCK"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": []
+          },
+          "journal": [
+            { "account": "GOODS_RECEIVED_CLEARING", "debit": "60000.00" },
+            { "account": "PAYABLES", "credit": "60000.00" }
+          ]
+        },
+        {
+          "ref": "M02-receipt",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "STOCK_RECEIVED",
+            "source": { "type": "STOCK_MOVEMENT", "id": "6bc230b9-a83d-571c-9548-c87b44317673", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-02",
+            "occurredAt": "2026-11-02T07:00:00Z",
+            "counterpartyId": null,
+            "projectId": null,
+            "components": [
+              {
+                "role": "COST",
+                "money": { "amount": "60000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "PURCHASE"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": [
+              { "type": "SUPPLIER_BILL", "id": "0b826316-fbc0-5835-a3e5-b922ba6c0de7", "lineId": null, "revision": 1 }
+            ]
+          },
+          "journal": [
+            { "account": "INVENTORY", "debit": "60000.00" },
+            { "account": "GOODS_RECEIVED_CLEARING", "credit": "60000.00" }
+          ]
+        },
+        {
+          "ref": "M03",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "INVOICE_RECOGNISED",
+            "source": { "type": "CUSTOMER_INVOICE", "id": "4ca6872e-0718-5db7-a8a9-c234940a37c3", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-10",
+            "occurredAt": "2026-11-10T07:00:00Z",
+            "counterpartyId": "84ddb7d0-6f5f-5ea6-b751-9a21ceb0ddc8",
+            "projectId": null,
+            "components": [
+              {
+                "role": "NET",
+                "money": { "amount": "40000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "GOODS"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": []
+          },
+          "journal": [
+            { "account": "RECEIVABLES", "debit": "40000.00" },
+            { "account": "SALES", "credit": "40000.00" }
+          ]
+        },
+        {
+          "ref": "M04",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "STOCK_ISSUED",
+            "source": { "type": "STOCK_MOVEMENT", "id": "da918aca-7f0e-56a8-ab75-a0eefd25dda8", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-10",
+            "occurredAt": "2026-11-10T07:00:00Z",
+            "counterpartyId": null,
+            "projectId": null,
+            "components": [
+              {
+                "role": "COST",
+                "money": { "amount": "24000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "SALE"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": [
+              { "type": "CUSTOMER_INVOICE", "id": "4ca6872e-0718-5db7-a8a9-c234940a37c3", "lineId": null, "revision": 1 }
+            ]
+          },
+          "journal": [
+            { "account": "COST_OF_SALES", "debit": "24000.00" },
+            { "account": "INVENTORY", "credit": "24000.00" }
+          ]
+        },
+        {
+          "ref": "M05",
+          "event": {
+            "schemaVersion": "1.0",
+            "type": "INVOICE_RECOGNISED",
+            "source": { "type": "CUSTOMER_INVOICE", "id": "bdccd9bf-5d43-5cc8-a477-b4ee620d48bf", "lineId": null, "revision": 1 },
+            "accountingDate": "2026-11-20",
+            "occurredAt": "2026-11-20T07:00:00Z",
+            "counterpartyId": "84ddb7d0-6f5f-5ea6-b751-9a21ceb0ddc8",
+            "projectId": null,
+            "components": [
+              {
+                "role": "NET",
+                "money": { "amount": "10000.00", "currency": "PKR" },
+                "cashAccountId": null,
+                "category": "GOODS"
+              }
+            ],
+            "fx": null,
+            "taxDecisionId": null,
+            "approval": null,
+            "evidence": []
+          },
+          "journal": [
+            { "account": "RECEIVABLES", "debit": "10000.00" },
+            { "account": "SALES", "credit": "10000.00" }
+          ]
+        }
+      ],
+      "trialBalance": [
+        { "account": "BANK", "debit": "100000.00" },
+        { "account": "CAPITAL", "credit": "100000.00" },
+        { "account": "PAYABLES", "credit": "60000.00" },
+        { "account": "INVENTORY", "debit": "36000.00" },
+        { "account": "RECEIVABLES", "debit": "50000.00" },
+        { "account": "SALES", "credit": "50000.00" },
+        { "account": "COST_OF_SALES", "debit": "24000.00" }
+      ],
+      "snapshot": {
+        "contractVersion": "1.0",
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "basis": "LEDGER",
+        "ledgerPosition": 6,
+        "policyVersions": { "postingRules": "fixture-1" },
+        "figures": {
+          "REVENUE": { "amount": "50000.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "COST_OF_SALES": { "amount": null, "currency": "PKR", "state": "UNAVAILABLE", "reason": "SALES_WITHOUT_STOCK_ISSUE", "affectedCount": 1 },
+          "GROSS_PROFIT": { "amount": null, "currency": "PKR", "state": "UNAVAILABLE", "reason": "SALES_WITHOUT_STOCK_ISSUE", "affectedCount": 1 },
+          "OPERATING_EXPENSES": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "FINANCE_COST": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "INCOME_TAX": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "PROFIT": { "amount": null, "currency": "PKR", "state": "UNAVAILABLE", "reason": "SALES_WITHOUT_STOCK_ISSUE", "affectedCount": 1 },
+          "CASH": { "amount": "100000.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "RECEIVABLES": { "amount": "50000.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "SUPPLIER_ADVANCES": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "INVENTORY": { "amount": null, "currency": "PKR", "state": "UNAVAILABLE", "reason": "SALES_WITHOUT_STOCK_ISSUE", "affectedCount": 1 },
+          "INPUT_TAX": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "FIXED_ASSETS": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "PAYABLES": { "amount": "60000.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "ACCRUED_LIABILITIES": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "CUSTOMER_ADVANCES": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "OUTPUT_TAX": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "LOANS": { "amount": "0.00", "currency": "PKR", "state": "VALID", "reason": null, "affectedCount": null },
+          "EQUITY": { "amount": null, "currency": "PKR", "state": "UNAVAILABLE", "reason": "SALES_WITHOUT_STOCK_ISSUE", "affectedCount": 1 }
+        }
+      },
+      "metrics": [
+        {
+          "key": "gross_margin",
+          "formulaVersion": "1",
+          "from": "2026-11-01",
+          "to": "2026-11-30",
+          "accountingBasis": "ACCRUAL",
+          "unit": "PERCENT",
+          "value": null,
+          "state": "UNAVAILABLE",
+          "reason": "SALES_WITHOUT_STOCK_ISSUE",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

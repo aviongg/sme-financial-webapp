@@ -1,0 +1,89 @@
+{
+  "fixture": "approvals",
+  "version": 1,
+  "synthetic": true,
+  "description": "Who may approve manual journals, opening balances and exceptional corrections. Eligible approvers are active owners and accountants.",
+  "cases": [
+    {
+      "case": "accountant-prepares-owner-approves",
+      "given": "Two eligible approvers",
+      "eligibleApprovers": [
+        "OWNER",
+        "ACCOUNTANT"
+      ],
+      "preparedBy": "ACCOUNTANT",
+      "approvedBy": "OWNER",
+      "reasonGiven": true,
+      "expected": { "accepted": true, "kind": "INDEPENDENT", "auditedAsException": false }
+    },
+    {
+      "case": "owner-prepares-accountant-approves",
+      "given": "Two eligible approvers",
+      "eligibleApprovers": [
+        "OWNER",
+        "ACCOUNTANT"
+      ],
+      "preparedBy": "OWNER",
+      "approvedBy": "ACCOUNTANT",
+      "reasonGiven": true,
+      "expected": { "accepted": true, "kind": "INDEPENDENT", "auditedAsException": false }
+    },
+    {
+      "case": "owner-approves-own-entry-with-accountant-present",
+      "given": "Another eligible approver exists, so the exception does not apply",
+      "eligibleApprovers": [
+        "OWNER",
+        "ACCOUNTANT"
+      ],
+      "preparedBy": "OWNER",
+      "approvedBy": "OWNER",
+      "reasonGiven": true,
+      "expected": { "accepted": false, "kind": null, "auditedAsException": false }
+    },
+    {
+      "case": "sole-owner",
+      "given": "The owner is the only eligible approver",
+      "eligibleApprovers": [
+        "OWNER"
+      ],
+      "preparedBy": "OWNER",
+      "approvedBy": "OWNER",
+      "reasonGiven": true,
+      "expected": { "accepted": true, "kind": "SOLE_OWNER_EXCEPTION", "auditedAsException": true }
+    },
+    {
+      "case": "sole-owner-without-reason",
+      "given": "The exception always needs a written reason",
+      "eligibleApprovers": [
+        "OWNER"
+      ],
+      "preparedBy": "OWNER",
+      "approvedBy": "OWNER",
+      "reasonGiven": false,
+      "expected": { "accepted": false, "kind": null, "auditedAsException": false }
+    },
+    {
+      "case": "manager-approves",
+      "given": "A manager is not an eligible approver",
+      "eligibleApprovers": [
+        "OWNER"
+      ],
+      "preparedBy": "OWNER",
+      "approvedBy": "MANAGER",
+      "reasonGiven": true,
+      "expected": { "accepted": false, "kind": null, "auditedAsException": false }
+    },
+    {
+      "case": "accountant-approves-own-entry",
+      "given": "The exception is for the owner only",
+      "eligibleApprovers": [
+        "OWNER",
+        "ACCOUNTANT"
+      ],
+      "preparedBy": "ACCOUNTANT",
+      "approvedBy": "ACCOUNTANT",
+      "reasonGiven": true,
+      "expected": { "accepted": false, "kind": null, "auditedAsException": false }
+    }
+  ]
+}
