@@ -1,0 +1,154 @@
+{
+  "fixture": "manual-journals",
+  "version": 1,
+  "synthetic": true,
+  "description": "Journals whose accounts a person chose. What is accepted, and why the rest are refused. Who may approve is in approvals.json.",
+  "controlAccounts": ["BANK", "RECEIVABLES", "PAYABLES", "INVENTORY", "GOODS_RECEIVED_CLEARING", "INPUT_TAX", "OUTPUT_TAX"],
+  "cases": [
+    {
+      "case": "two-line-adjustment",
+      "given": "An accrual with accounts chosen by the accountant, and no template",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": "November electricity, bill not received", "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": true, "refusal": null}
+    },
+    {
+      "case": "many-lines",
+      "given": "A reclassification across several accounts. Any number of lines is allowed if they balance",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "SALARIES", "side": "DEBIT", "money": {"amount": "12000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "3000.50", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "RENT", "side": "CREDIT", "money": {"amount": "15000.50", "currency": "PKR"}, "description": "Rent booked in error", "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": true, "refusal": null}
+    },
+    {
+      "case": "opening-balances",
+      "given": "Opening balances name their accounts, including control accounts, because no module has posted yet",
+      "type": "OPENING_BALANCE",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "BANK", "side": "DEBIT", "money": {"amount": "90000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "RECEIVABLES", "side": "DEBIT", "money": {"amount": "10000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "CAPITAL", "side": "CREDIT", "money": {"amount": "100000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": true, "refusal": null}
+    },
+    {
+      "case": "exceptional-correction-of-a-control-account",
+      "given": "The ledger is wrong and the module's own records are right, so an approved correction may reach the control account",
+      "type": "EXCEPTIONAL_CORRECTION",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "RECEIVABLES", "side": "DEBIT", "money": {"amount": "500.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "SALES", "side": "CREDIT", "money": {"amount": "500.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": true, "refusal": null}
+    },
+    {
+      "case": "not-balanced",
+      "given": "Debits and credits differ",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "3999.99", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "UNBALANCED"}
+    },
+    {
+      "case": "control-account",
+      "given": "Receivables belong to the invoice module. A manual journal here would make the two disagree",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "RECEIVABLES", "side": "DEBIT", "money": {"amount": "500.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "SALES", "side": "CREDIT", "money": {"amount": "500.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "CONTROL_ACCOUNT"}
+    },
+    {
+      "case": "unknown-account",
+      "given": "The account is not in this business's chart, or is inactive",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "NOT_IN_CHART", "side": "DEBIT", "money": {"amount": "100.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "100.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "ACCOUNT_NOT_AVAILABLE"}
+    },
+    {
+      "case": "no-approval",
+      "given": "Every manual journal needs approval",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": null,
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "APPROVAL_REQUIRED"}
+    },
+    {
+      "case": "no-permission",
+      "given": "The preparer may not prepare manual journals",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "MANAGER",
+      "approval": "INDEPENDENT",
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "NOT_PERMITTED"}
+    },
+    {
+      "case": "closed-period",
+      "given": "The accounting date is in a closed period",
+      "type": "MANUAL_JOURNAL",
+      "preparedBy": "ACCOUNTANT",
+      "approval": "INDEPENDENT",
+      "period": "CLOSED",
+      "lines": [
+        {"accountCode": "UTILITIES", "side": "DEBIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "ACCRUED_LIABILITIES", "side": "CREDIT", "money": {"amount": "4000.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "PERIOD_CLOSED"}
+    },
+    {
+      "case": "accounts-chosen-for-an-automatic-event",
+      "given": "Automatic events post by rule, so nobody can choose their accounts",
+      "type": "CASH_SALE",
+      "preparedBy": "ACCOUNTANT",
+      "approval": null,
+      "period": "OPEN",
+      "lines": [
+        {"accountCode": "BANK", "side": "DEBIT", "money": {"amount": "100.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null},
+        {"accountCode": "SALES", "side": "CREDIT", "money": {"amount": "100.00", "currency": "PKR"}, "description": null, "counterpartyId": null, "projectId": null}
+      ],
+      "expected": {"accepted": false, "refusal": "POSTS_BY_RULE"}
+    }
+  ]
+}

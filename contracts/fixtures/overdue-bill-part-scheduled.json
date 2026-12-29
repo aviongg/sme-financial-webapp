@@ -1,0 +1,32 @@
+{
+  "fixture": "overdue-bill-part-scheduled",
+  "version": 1,
+  "synthetic": true,
+  "description": "An overdue bill that is part paid and part rescheduled. Only the unpaid, unscheduled balance is assumed paid on the first forecast day. The rescheduled part is counted once, on its new date. Recorded cash does not change.",
+  "asOf": "2026-12-01",
+  "openingCash": { "amount": "50000.00", "currency": "PKR" },
+  "payables": [
+    {
+      "ref": "B1",
+      "dueDate": "2026-11-20",
+      "originalAmount": { "amount": "30000.00", "currency": "PKR" },
+      "paidAmount": { "amount": "10000.00", "currency": "PKR" },
+      "scheduled": [
+        { "date": "2026-12-05", "amount": "12000.00" }
+      ]
+    }
+  ],
+  "expected": {
+    "overduePayables": { "amount": "8000.00", "currency": "PKR" },
+    "assumptionShown": true,
+    "recordedCash": { "amount": "50000.00", "currency": "PKR" },
+    "closingCash": [
+      { "date": "2026-12-01", "amount": "42000.00" },
+      { "date": "2026-12-02", "amount": "42000.00" },
+      { "date": "2026-12-03", "amount": "42000.00" },
+      { "date": "2026-12-04", "amount": "42000.00" },
+      { "date": "2026-12-05", "amount": "30000.00" },
+      { "date": "2026-12-06", "amount": "30000.00" }
+    ]
+  }
+}

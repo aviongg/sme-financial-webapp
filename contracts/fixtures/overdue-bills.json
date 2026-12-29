@@ -1,0 +1,57 @@
+{
+  "fixture": "overdue-bills",
+  "version": 1,
+  "synthetic": true,
+  "description": "Overdue supplier bills are assumed paid immediately unless rescheduled, and the forecast says so. A rescheduled bill counts on its new date and is no longer overdue.",
+  "asOf": "2026-12-01",
+  "openingCash": { "amount": "100000.00", "currency": "PKR" },
+  "payables": [
+    {
+      "ref": "B1",
+      "dueDate": "2026-11-21",
+      "openAmount": { "amount": "40000.00", "currency": "PKR" },
+      "rescheduledTo": null
+    },
+    {
+      "ref": "B2",
+      "dueDate": "2026-12-06",
+      "openAmount": { "amount": "25000.00", "currency": "PKR" },
+      "rescheduledTo": null
+    },
+    {
+      "ref": "B3",
+      "dueDate": "2026-11-10",
+      "openAmount": { "amount": "15000.00", "currency": "PKR" },
+      "rescheduledTo": "2026-12-08"
+    }
+  ],
+  "receivables": [
+    {
+      "ref": "R1",
+      "dueDate": "2026-12-04",
+      "openAmount": { "amount": "30000.00", "currency": "PKR" },
+      "rescheduledTo": null
+    },
+    {
+      "ref": "R2",
+      "dueDate": "2026-11-15",
+      "openAmount": { "amount": "20000.00", "currency": "PKR" },
+      "rescheduledTo": null
+    }
+  ],
+  "expected": {
+    "overduePayables": { "amount": "40000.00", "currency": "PKR" },
+    "overdueReceivablesLeftOut": { "amount": "20000.00", "currency": "PKR" },
+    "assumptionShown": true,
+    "closingCash": [
+      { "date": "2026-12-01", "amount": "60000.00" },
+      { "date": "2026-12-02", "amount": "60000.00" },
+      { "date": "2026-12-03", "amount": "60000.00" },
+      { "date": "2026-12-04", "amount": "90000.00" },
+      { "date": "2026-12-05", "amount": "90000.00" },
+      { "date": "2026-12-06", "amount": "65000.00" },
+      { "date": "2026-12-07", "amount": "65000.00" },
+      { "date": "2026-12-08", "amount": "50000.00" }
+    ]
+  }
+}
