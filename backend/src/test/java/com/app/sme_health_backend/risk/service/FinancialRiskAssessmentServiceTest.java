@@ -1,5 +1,7 @@
 package com.app.sme_health_backend.risk.service;
 
+import com.app.sme_health_backend.forecast.dto.ForecastSummary;
+import com.app.sme_health_backend.forecast.dto.ForecastItemDetail;
 import com.app.sme_health_backend.accounting.draft.DraftStatus;
 import com.app.sme_health_backend.accounting.draft.RecordDraft;
 import com.app.sme_health_backend.accounting.draft.RecordDraftRepository;
@@ -103,8 +105,6 @@ class FinancialRiskAssessmentServiceTest {
                 movementRepository,
                 obligationService,
                 obligationRepository,
-                scheduleRepository,
-                allocationRepository,
                 counterpartyRepository,
                 recurringRuleRepository,
                 recurringOccurrenceRepository,
@@ -118,8 +118,6 @@ class FinancialRiskAssessmentServiceTest {
         when(movementRepository.findMovementSumsByBusinessIdAndCutoffDate(any(), any())).thenReturn(Collections.emptyList());
         when(obligationRepository.findByBusinessIdAndDirection(any(), any())).thenReturn(Collections.emptyList());
         when(obligationRepository.findByBusinessId(any())).thenReturn(Collections.emptyList());
-        when(scheduleRepository.findByBusinessId(any())).thenReturn(Collections.emptyList());
-        when(allocationRepository.findByBusinessId(any())).thenReturn(Collections.emptyList());
         when(counterpartyRepository.findAllByBusinessIdAndStatusOrderByDisplayNameAsc(any(), any())).thenReturn(Collections.emptyList());
         when(recurringRuleRepository.findByBusinessIdAndStatus(any(), any())).thenReturn(Collections.emptyList());
         when(recurringOccurrenceRepository.findByBusinessIdAndScheduledDateBetween(any(), any(), any())).thenReturn(Collections.emptyList());
@@ -297,18 +295,7 @@ class FinancialRiskAssessmentServiceTest {
         ReflectionTestUtils.setField(account, "id", UUID.randomUUID());
         when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(account));
 
-        UUID payableId = UUID.randomUUID();
-        FinancialObligation payable = new FinancialObligation();
-        payable.setBusinessId(businessId);
-        payable.setDirection(ObligationDirection.PAYABLE);
-        payable.setCurrency("PKR");
-        payable.setOriginalAmount(new BigDecimal("75000.00"));
-        payable.setDueDate(evalDate.plusDays(4));
-        payable.setStatus(ObligationStatus.OPEN);
-        ReflectionTestUtils.setField(payable, "id", payableId);
-
-        when(obligationRepository.findByBusinessIdAndDirection(businessId, ObligationDirection.PAYABLE))
-                .thenReturn(List.of(payable));
+        forecastWithSupplierBill("75000.00", evalDate.plusDays(4), "OBLIGATION_DUE", "0.00");
 
         RiskAssessmentResponse response = riskService.getAssessment(context, evalDate.toString(), 30, "PKR", null, null);
 
@@ -327,18 +314,7 @@ class FinancialRiskAssessmentServiceTest {
         ReflectionTestUtils.setField(account, "id", UUID.randomUUID());
         when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(account));
 
-        UUID payableId = UUID.randomUUID();
-        FinancialObligation payable = new FinancialObligation();
-        payable.setBusinessId(businessId);
-        payable.setDirection(ObligationDirection.PAYABLE);
-        payable.setCurrency("PKR");
-        payable.setOriginalAmount(new BigDecimal("20000.00"));
-        payable.setDueDate(evalDate.plusDays(4));
-        payable.setStatus(ObligationStatus.OPEN);
-        ReflectionTestUtils.setField(payable, "id", payableId);
-
-        when(obligationRepository.findByBusinessIdAndDirection(businessId, ObligationDirection.PAYABLE))
-                .thenReturn(List.of(payable));
+        forecastWithSupplierBill("20000.00", evalDate.plusDays(4), "OBLIGATION_DUE", "0.00");
 
         RiskAssessmentResponse response = riskService.getAssessment(context, evalDate.toString(), 30, "PKR", null, null);
 
@@ -498,5 +474,61 @@ class FinancialRiskAssessmentServiceTest {
                 ObligationDirection.PAYABLE, BigDecimal.ZERO, BigDecimal.ZERO, 0, 0, buckets, 0, 0, 0
         );
         return new ObligationAgingResult(asOfDate, "PKR", rec, pay, Collections.emptyList());
+    }
+
+    private void forecastWithOverdueBills(String overdueTotal) {
+        forecastWithSupplierBill(overdueTotal, evalDate, "OVERDUE_PAYABLE", overdueTotal);
+    }
+
+    private void forecastWithSupplierBill(String amount, LocalDate payOn, String sourceType, String overdueTotal) {
+        LocalDate due = "OVERDUE_PAYABLE".equals(sourceType) ? evalDate.minusDays(22) : payOn;
+        ForecastItemDetail item = new ForecastItemDetail(sourceType, UUID.randomUUID().toString(), "PAYABLE", "Beta Supplies",
+                "BILL-A", "Bill", amount, due, payOn, false);
+        DailyForecastRow row = new DailyForecastRow(payOn, 0, "100000.00", "0.00", "0.00", "0.00",
+                amount, "0.00", amount, "-" + amount, "1.00", false, "0.00", List.of(item));
+        ForecastSummary summary = new ForecastSummary("PKR", evalDate, 30, evalDate.plusDays(30), "100000.00", "1.00", "1.00", evalDate,
+                null, "0.00", "0.00", amount, "-" + amount, "0.00", overdueTotal, "0.00", "0.00", 0);
+        when(forecastService.getDailyCashForecast(any(), any(), anyInt(), any())).thenReturn(new DailyCashForecastResponse(
+                "1.1", "PKR", evalDate, 30, evalDate.plusDays(30), summary, null, List.of(row), "Disclaimer"));
+    }
+
+    private void cash(String amount) {
+        FinancialAccount account = new FinancialAccount(businessId, "Main Cash", AccountType.CASH, "PKR", 2, new BigDecimal(amount), evalDate.minusDays(10));
+        ReflectionTestUtils.setField(account, "id", UUID.randomUUID());
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(account));
+    }
+
+    @Test
+    @DisplayName("Overdue bills covered by cash raise a HIGH alert with the forecast's amount, and no payment pressure")
+    void overdueBills_coveredByCash_raiseOwnAlertOnly() {
+        cash("100000.00");
+        forecastWithOverdueBills("58000.25");
+
+        RiskAssessmentResponse response = riskService.getAssessment(context, evalDate.toString(), 30, "PKR", "UPCOMING_PAYMENTS", null);
+
+        assertEquals(1, response.insights().size());
+        FinancialRiskInsight overdue = response.insights().get(0);
+        assertEquals("R02_OVERDUE_PAYABLES", overdue.riskCode());
+        assertEquals(RiskSeverity.HIGH, overdue.severity());
+        assertEquals(new BigDecimal("58000.25"), overdue.affectedAmount());
+        assertEquals("Beta Supplies", overdue.evidence().get(0).counterpartyName());
+        assertFalse(overdue.whyItMatters().isBlank());
+    }
+
+    @Test
+    @DisplayName("Overdue bills count towards the 7-day payment pressure gap")
+    void overdueBills_exceedingCash_raiseCriticalPressure() {
+        cash("50000.00");
+        forecastWithOverdueBills("58000.25");
+
+        RiskAssessmentResponse response = riskService.getAssessment(context, evalDate.toString(), 30, "PKR", "UPCOMING_PAYMENTS", null);
+
+        assertEquals(2, response.insights().size());
+        FinancialRiskInsight pressure = response.insights().get(0);
+        assertEquals("R02_UPCOMING_PAYMENT_PRESSURE", pressure.riskCode());
+        assertEquals(RiskSeverity.CRITICAL, pressure.severity());
+        assertEquals(new BigDecimal("8000.25"), pressure.affectedAmount());
+        assertTrue(pressure.summary().contains("including PKR 58000.25 already overdue")
+                || pressure.summary().contains("including PKR 58,000.25 already overdue"), pressure.summary());
     }
 }

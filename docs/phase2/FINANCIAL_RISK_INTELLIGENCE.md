@@ -1,10 +1,10 @@
 # Financial Risk Intelligence (A-W6-FINANCIAL-RISK-INTELLIGENCE-V1)
 
-**Version:** `1.0`<br />
+**Version:** `1.1`<br />
 **Date:** 29 October 2026<br />
 **Status:** `INTEGRATION_VERIFIED` (Developer A Full-Stack Scope)<br />
 **Flyway Migration Reservation:** `0 new migrations` (Flyway head remains `V29__create_recurring_transactions.sql`; `V30` reserved for Developer B / Fatima F05)<br />
-**Contract Version:** `1.0.0`<br />
+**Contract Version:** `1.1` (overdue supplier bills included)<br />
 
 ---
 
@@ -34,7 +34,7 @@ FinSight evaluates 8 distinct risk categories:
 | Category Code | Category Enum | Severity | Evaluation Math & Policy |
 | :--- | :--- | :--- | :--- |
 | **R01** | `LIQUIDITY_FORECAST` | `CRITICAL` | Consumes `DailyCashForecastService`. If $\min(\text{ProjectedClosingCash}) < 0$, flags the first deficit date $T_{\text{first}}$ and maximum shortfall amount $\lvert\min(\text{Closing})\rvert$. |
-| **R02** | `UPCOMING_PAYMENTS` | `CRITICAL` / `HIGH` | Analyzes 7-day and 30-day payables vs available cash + expected collections. Gap: $\text{Payables}_{7d} - (\text{Cash} + \text{Receivables}_{7d})$. If gap $> 0 \implies \text{CRITICAL}$, else $\text{HIGH}$ if $\text{Payables}_{30d} > \text{Cash}$. No double counting of parent/installments. |
+| **R02** | `UPCOMING_PAYMENTS` | `CRITICAL` / `HIGH` | Analyzes 7-day and 30-day payables vs available cash + expected collections. Gap: $\text{Payables}_{7d} - (\text{Cash} + \text{Receivables}_{7d})$. If gap $> 0 \implies \text{CRITICAL}$, else $\text{HIGH}$ if $\text{Payables}_{30d} > \text{Cash}$. No double counting of parent/installments. Supplier payments and expected collections are read from the daily cash forecast, so each unpaid amount is counted once. Overdue bills count towards both windows, and also raise their own `R02_OVERDUE_PAYABLES` alert (`HIGH`), using the same forecast. |
 | **R03** | `RECEIVABLES_COLLECTION` | `CRITICAL` / `HIGH` / `MEDIUM` | Consumes canonical `ObligationAgingService`. Overdue ratio: $\text{Overdue} / \text{TotalReceivables}$. Critical $\ge 50\%$, High $\ge 25\%$, Medium $\ge 10\%$. Bucket breakdown ($1\text{--}30$, $31\text{--}60$, $61\text{--}90$, $90+$). |
 | **R04** | `COUNTERPARTY_CONCENTRATION` | `CRITICAL` / `HIGH` / `MEDIUM` | Counterparty concentration ratio: $\max_{c}(\text{Receivables}_c) / \text{TotalReceivables}$. Critical $\ge 60\%$, High $\ge 40\%$, Medium $\ge 25\%$. Handles division by zero safely when receivables = 0. |
 | **R05** | `RECURRING_OPERATIONS` | `HIGH` / `MEDIUM` | Evaluates active recurring expense commitments over horizon ($H \in \{7, 30, 60, 90\}$ days) vs available cash. Recurring ratio: $\text{RecurringExpenses} / \text{Cash}$. High $\ge 70\%$, Medium $\ge 40\%$. Excludes paused, archived, and skipped occurrences. |
