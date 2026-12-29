@@ -10,6 +10,8 @@ tmp
 **/__pycache__
 **/.pytest_cache
 **/storage
+# Runtime upload folders stay excluded; this one is a Java source package.
+!backend/src/main/java/com/app/sme_health_backend/documents/storage
 secrets
 certs
 backups
