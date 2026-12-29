@@ -75,6 +75,16 @@ class ProductionConfigurationTests(unittest.TestCase):
         for sensitive in ("secrets", "certs", "**/.env", "**/*.key", "**/*.pem"):
             self.assertIn(sensitive, ignored)
 
+    def test_docker_context_keeps_storage_source_but_not_uploads(self):
+        ignored = [line.strip() for line in read(".dockerignore").splitlines()]
+        package = "backend/src/main/java/com/app/sme_health_backend/documents/storage"
+        self.assertTrue((ROOT / package / "StoredFile.java").is_file())
+        # Docker applies the last matching rule, so the exception must come second.
+        self.assertIn("**/storage", ignored)
+        self.assertIn("!" + package, ignored)
+        self.assertGreater(ignored.index("!" + package), ignored.index("**/storage"))
+        self.assertEqual(["!" + package], [rule for rule in ignored if rule.startswith("!")])
+
     def test_fresh_postgres_init_has_secret_and_explicit_tls_hba(self):
         postgres = self.services["postgres"]
         self.assertEqual("/run/secrets/dba_db_password", postgres["environment"]["POSTGRES_PASSWORD_FILE"])

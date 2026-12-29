@@ -26,6 +26,12 @@ jobs:
           hide-progress: true
           format: json
           output: backend/target/release-images/trivy.json
+      - name: List blocking findings in the log (the gate above still decides)
+        if: always() && steps.candidate.outcome == 'success'
+        run: |
+          jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]?
+                 | [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no fix"), $t] | @tsv' \
+            backend/target/release-images/trivy.json | sort -u
       - name: Retain candidate SBOM even when vulnerability gate is red
         if: always() && steps.candidate.outcome == 'success'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

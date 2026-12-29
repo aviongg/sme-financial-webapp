@@ -6,7 +6,8 @@ RUN groupadd -g 10001 appuser && useradd -u 10001 -g appuser -s /bin/sh appuser
 WORKDIR /app
 
 COPY ai-service/requirements-tested.txt requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y setuptools wheel
 
 COPY ai-service/app app
 COPY docker/entrypoint-ai.sh /entrypoint.sh
