@@ -32,6 +32,7 @@
                 "category": "OWNER_CAPITAL"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -60,6 +61,7 @@
                 "category": "STOCK"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -88,6 +90,7 @@
                 "category": "PURCHASE"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -118,6 +121,7 @@
                 "category": "GOODS"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -146,6 +150,7 @@
                 "category": "SALE"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -182,6 +187,7 @@
                 "category": null
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -218,6 +224,7 @@
                 "category": null
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -254,6 +261,7 @@
                 "category": "RENT"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -282,6 +290,7 @@
                 "category": "ACCRUED_UTILITIES"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": {
@@ -322,6 +331,7 @@
                 "category": "EQUIPMENT"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -350,6 +360,7 @@
                 "category": "DEPRECIATION"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": {

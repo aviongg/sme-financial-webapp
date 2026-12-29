@@ -13,14 +13,13 @@ Changing a meaning needs a new version. All data is made up.
 ## Posting
 
 1. The module that owns a business action sends an `AccountingEvent` through `PostingPort`, inside its own database
-   transaction. It gives business facts. Only the ledger chooses accounts, debits and credits.
+   transaction. It gives business facts. For automatic events, only the ledger chooses accounts, debits and credits.
 2. Business, event type and source (type, id, line, revision) identify a posting. The same event posts once.
 3. Journals are never changed. A correction is a reversal, then a new entry. The ledger dates a reversal: the original
    date if it is open, otherwise the first open day after it, never later than today. If no day is open, the reversal is
    refused. No period is ever reopened silently. The original entry, the reason and the real time are kept.
 4. Normal verified actions post by rule. `MANUAL_JOURNAL`, `OPENING_BALANCE` and `EXCEPTIONAL_CORRECTION` need
-   `ApprovalEvidence`. A manual journal's `category` names an approved entry template, such as `ACCRUED_UTILITIES`.
-   Free-form account lines are not part of version 1.0.
+   `ApprovalEvidence`.
 5. `taxDecisionId` stays null. Live tax is disabled until a qualified professional has approved the rules.
 
 ### Modes and the failure boundary
@@ -40,6 +39,25 @@ commit. `fixtures/posting-modes.json` lists the cases the real implementation mu
 transaction manager.
 
 A lost database connection or a failed commit still cancels the action in every mode. A savepoint cannot prevent that.
+
+### Manual journals
+
+An accountant can post any legitimate adjustment, choosing the accounts. `MANUAL_JOURNAL`, `OPENING_BALANCE` and
+`EXCEPTIONAL_CORRECTION` may carry `lines`: account, side, amount, description, and optionally a counterparty or project.
+There is no limit on the number of lines. The controls are:
+
+- **Balance:** lines total to zero in PKR. The types refuse anything else, and the database checks it again.
+- **Accounts:** every account is active and in the business's own chart. A `MANUAL_JOURNAL` cannot reach an account that
+  another module controls, such as receivables or stock, because the two would then disagree. That change goes through
+  the owning module. An approved `EXCEPTIONAL_CORRECTION` can, when the ledger itself is wrong.
+- **People:** preparing and approving are permissions, checked by the ledger. See Approval below.
+- **Period:** a closed period refuses the entry.
+- **History:** the source revision, preparer, approver, reason and times are kept, and a posted entry only changes by
+  reversal. Editing a draft makes a new revision, which needs a new approval.
+
+**Templates are optional shortcuts.** A `MANUAL_JOURNAL` may instead name one in a component's `category`, such as
+`ACCRUED_UTILITIES`, and the ledger fills in the accounts. A template never limits what an accountant can enter by hand.
+The entry screen can come later without changing this contract. `fixtures/manual-journals.json` lists the cases.
 
 ### Approval
 
@@ -69,6 +87,7 @@ Trial balance, drilldown and reconciliation reads are added with the ledger read
 | `overdue-bills` | Overdue bills are assumed paid immediately unless rescheduled |
 | `overdue-bill-part-scheduled` | Only the unpaid, unscheduled balance is assumed paid at once; the rescheduled part counts once |
 | `reversal-dates` | Which date a reversal or void carries, and when it is refused |
+| `manual-journals` | Journals with accounts chosen by a person, and every reason one is refused |
 | `posting-modes`, `approvals` | The posting and approval cases above |
 
 `accounts.json` names accounts for the fixtures only. It is not the product's chart of accounts, and these examples do

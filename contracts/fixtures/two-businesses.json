@@ -32,6 +32,7 @@
                 "category": "OWNER_CAPITAL"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -60,6 +61,7 @@
                 "category": "SERVICE"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -94,6 +96,7 @@
                 "category": null
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -130,6 +133,7 @@
                 "category": "SALARIES"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -158,6 +162,7 @@
                 "category": "ACCRUED_UTILITIES"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": {
@@ -256,6 +261,7 @@
                 "category": "OWNER_CAPITAL"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -284,6 +290,7 @@
                 "category": "SERVICE"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -318,6 +325,7 @@
                 "category": null
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -354,6 +362,7 @@
                 "category": "SALARIES"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": null,
@@ -382,6 +391,7 @@
                 "category": "ACCRUED_UTILITIES"
               }
             ],
+            "lines": [],
             "fx": null,
             "taxDecisionId": null,
             "approval": {

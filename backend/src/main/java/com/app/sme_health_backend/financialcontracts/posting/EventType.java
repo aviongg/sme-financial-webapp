@@ -1,6 +1,6 @@
 package com.app.sme_health_backend.financialcontracts.posting;
 
-/** Business events the ledger understands. The ledger alone turns an event into accounts, debits and credits. */
+/** Business events the ledger understands. For automatic events the ledger alone chooses accounts, debits and credits. */
 public enum EventType {
     CASH_SALE,
     EXPENSE_PAID,
@@ -28,7 +28,10 @@ public enum EventType {
     LOAN_RECEIVED,
     LOAN_REPAID,
     ASSET_PURCHASED,
-    /** Reviewed entry for something with no module yet, such as an accrual or simple depreciation. */
+    /**
+     * An accountant's adjustment, such as an accrual, prepayment, provision, reclassification or simple depreciation.
+     * It uses chosen accounts or an approved template.
+     */
     MANUAL_JOURNAL(true),
     OPENING_BALANCE(true),
     /** A correction outside the normal reversal of the source record. */

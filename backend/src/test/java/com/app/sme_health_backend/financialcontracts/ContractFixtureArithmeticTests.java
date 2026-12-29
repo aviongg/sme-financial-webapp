@@ -147,6 +147,34 @@ class ContractFixtureArithmeticTests {
     }
 
     @Test
+    void aManualJournalReachesAControlAccountOnlyAsAnOpeningOrAnExceptionalCorrection() {
+        JsonNode fixture = ContractFixtures.load("manual-journals");
+        Set<String> control = new HashSet<>();
+        fixture.get("controlAccounts").forEach(account -> control.add(account.asString()));
+        assertThat(control).allMatch(account -> ACCOUNTS.get("types").has(account));
+        for (JsonNode example : fixture.get("cases")) {
+            BigDecimal net = BigDecimal.ZERO;
+            boolean touchesControl = false, known = true;
+            for (JsonNode line : example.get("lines")) {
+                BigDecimal value = amount(line.get("money"));
+                net = net.add(line.get("side").asString().equals("DEBIT") ? value : value.negate());
+                touchesControl |= control.contains(line.get("accountCode").asString());
+                known &= ACCOUNTS.get("types").has(line.get("accountCode").asString());
+            }
+            String type = example.get("type").asString();
+            String refusal = type.equals("CASH_SALE") ? "POSTS_BY_RULE"
+                    : net.signum() != 0 ? "UNBALANCED"
+                    : !known ? "ACCOUNT_NOT_AVAILABLE"
+                    : touchesControl && type.equals("MANUAL_JOURNAL") ? "CONTROL_ACCOUNT"
+                    : example.get("approval").isNull() ? "APPROVAL_REQUIRED"
+                    : example.get("preparedBy").asString().equals("MANAGER") ? "NOT_PERMITTED"
+                    : example.get("period").asString().equals("CLOSED") ? "PERIOD_CLOSED" : null;
+            JsonNode expected = example.get("expected").get("refusal");
+            assertThat(expected.isNull() ? null : expected.asString()).as(example.get("case").asString()).isEqualTo(refusal);
+        }
+    }
+
+    @Test
     void shadowNeverCancelsAUserActionThatAuthoritativeWould() {
         List<String> statuses = Arrays.stream(PostingReceipt.Status.values()).map(Enum::name).toList();
         for (JsonNode example : ContractFixtures.load("posting-modes").get("cases")) {
