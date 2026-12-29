@@ -1,18 +1,7 @@
-# Codex Frontend Working Instructions (Phase 2)
+# Frontend rules for AI assistants
 
-**Version:** `1.1`  
-**Date:** 14 October 2026  
-**Owner:** Codex (Developer A Frontend)  
-**Location:** `frontend/`  
-**Shared Branch:** `dev/suleman`  
-
----
-
-## 1. Scope & Autonomy Boundary
-
-*   Codex owns Developer A frontend implementation: Next.js 16 App Router screens, React 19 components, TypeScript types, bilingual UI (English / Urdu / RTL), accessibility, client API adapters, and frontend contract/unit tests.
-*   Codex does **NOT** edit backend files (`backend/**`), migration scripts, Docker operational scripts, or root files without prior coordination.
-*   Codex does **NOT** perform Git operations (`git add`, `git commit`, `git push`, `git checkout`, `git switch`, `git reset`, `git stash`). Git operations are coordinated exclusively by Antigravity at paused checkpoints.
+Read [the repository rules](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) first. They cover
+branches, reviews and ownership. This file adds rules for `frontend/`.
 
 ---
 
@@ -48,14 +37,10 @@
 
 ---
 
-## 4. Shared Files & Frontend Checkpoint Workflow
+## 4. Shared Files
 
-1.  **Shared Shell Files & Coordination:**
-    *   Modifications to global navigation, sidebar, header, central i18n dictionaries, or root layouts affect Fatima's Dev B modules.
-    *   Make changes to shared shell files only during explicitly reserved windows and coordinate directly with Fatima whenever her domain or interface is affected.
-2.  **Pausing for Checkpoints:**
-    *   When completing a task slice or before a commit, Codex must stop active editing, report the exact list of modified/created files, and explicitly declare a `PAUSED` state.
-    *   Wait for Antigravity to complete the Git checkpoint and confirm the new HEAD SHA before resuming.
+Global navigation, sidebar, header, the central i18n dictionaries and root layouts affect both developers.
+Only one person edits them at a time. Say so before starting, and keep the change small.
 
 ---
 
@@ -67,7 +52,7 @@
     *   Unit / Contract Tests: `pnpm test`
     *   TypeScript Typecheck: `pnpm exec tsc --noEmit`
     *   Linter: `pnpm run lint`
-    *   Production Build: `pnpm run build` (with `NEXT_PUBLIC_DATA_MODE=live`)
+    *   Production Build: `pnpm build:release` (with `NEXT_PUBLIC_DATA_MODE=live`)
 3.  **Browser & Fixture Tests:**
     *   Browser test scripts in `tests/browser.integration.mjs` run against production builds served locally. Synthetic API fixtures run on port 8080 during browser tests and must not overlap with a live running Spring backend.
     *   Check existing root and workspace test discovery configurations before adding new nested test suites.

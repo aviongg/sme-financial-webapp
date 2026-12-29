@@ -1,48 +1,45 @@
-# FinSight — SME Financial Health Platform
+# Zarwia: SME financial platform
 
-**`main` is the canonical branch for the complete current FinSight MVP.** It contains the integrated frontend, backend, security, OCR service and MVP refinements. A single checkout contains the application; no development branches need to be combined.
+Zarwia, previously called FinSight, helps small and medium businesses keep financial records and understand their financial health. **`main` is the only permanent branch and holds the complete current application, v3.1.**
 
-**Developer B Phase 2 work uses the persistent `dev/fatima` branch**, which already contains integrated main. Read the [Phase 2 master plan](docs/phase2/MASTER_IMPLEMENTATION_PLAN.md), [current implementation state](docs/phase2/IMPLEMENTATION_STATE.md) and [Codex workflow](docs/phase2/CODEX_WORKFLOW.md). The onboarding provides audit, draft contracts, ownership, detailed package designs and setup; it does not implement Phase 2 features or approve financial policies. The generic main-based instructions below describe the MVP baseline and other future work, not a request to move B's work away from dev/fatima.
+- **Working on the code:** read [CONTRIBUTING.md](CONTRIBUTING.md) first. It covers branches, reviews, tests, migrations and AI-generated code.
+- **AI assistants:** follow [AGENTS.md](AGENTS.md).
+- **Deploying or demonstrating v3.1:** start with the [deployment handoff](docs/handoff/zarwia-v3.1/README.md).
 
-FinSight provides monthly financial records, an explainable financial health score, deterministic English/Urdu insights and recommendations, cash-flow history and projection, reviewed document extraction, team access, WhatsApp delivery and a versioned Zakat preview. Live mode uses authenticated backend APIs; sample financial data is confined to explicit demo mode.
+The application covers accounts and transactions, receivables and payables, invoices and bills, projects, inventory, commissions, foreign exchange, bank reconciliation, reports, an explainable health score, forecasts, reviewed document extraction, team access and a Zakat preview, in English and Urdu. Live mode uses authenticated backend APIs. Sample data appears only in explicit demo mode.
 
 ## Application architecture
 
 | Directory | Responsibility |
 | --- | --- |
-| `frontend/` | Next.js 16.3.8 / React 19 / TypeScript application, English/Urdu and RTL, authenticated business workflows |
-| `backend/` | Java 21 / Spring Boot 4.1.1 API, JDBC sessions, CSRF, MFA, tenant isolation, RBAC, encryption, audit, financial calculations and persistence |
+| `frontend/` | Next.js 16 / React 19 / TypeScript application, English/Urdu and RTL, authenticated business workflows |
+| `backend/` | Java 21 / Spring Boot 4.1 API, JDBC sessions, CSRF, MFA, tenant isolation, RBAC, encryption, audit, financial calculations and persistence |
 | `ai-service/` | FastAPI document OCR/parsing service with a Google Cloud Vision adapter; authenticated backend transport and user-reviewed extraction |
-| `backend/src/main/resources/db/migration/` | Authoritative Flyway migrations **V1–V17**; historical migrations are preserved |
+| `backend/src/main/resources/db/migration/` | Authoritative Flyway migrations **V1–V52**, which are frozen; new ones start at V53 |
 | `docker/`, `docker-compose.prod.yml` | Production ingress, database role/TLS, secret, storage and OCR transport configuration |
 | `scripts/` | Deployment checks, dependency auditing and encrypted backup/staging recovery tooling |
 | `docs/` | Current setup, security, verification and historical handoffs |
 
-No AI/LLM financial insights API or chatbot is included. No Phase 2 transaction ledger, accrual/double-entry accounting, AR/AP, inventory management or tax module is included. The existing OCR adapter is separate from financial advice, which remains deterministic.
+The application does not yet have a complete balanced general ledger, statutory tax filing or certified accounting compliance.
 
 ## Start from main
 
 ```sh
 git clone https://github.com/aviongg/sme-financial-webapp.git
 cd sme-financial-webapp
-git switch main
-git pull --ff-only
+git switch -c feat/<your-name>/<topic>
 ```
 
-Use [frontend setup](frontend/README.md) for live/demo configuration and local commands, [OCR setup](ai-service/README.md) for the extraction service, and the [production runbook](docs/PRODUCTION_RUNBOOK.md) for matched services, required secrets, database roles and migrations. Database migration runs separately from the restricted runtime application. A checkout alone does not supply production credentials or verified external providers.
+In an existing checkout, run `git switch main` and `git pull --ff-only` before creating the branch.
 
-For other future work, start a new branch from an up-to-date `main` when its task instructions require it. Developer B follows the dev/fatima workflow linked above:
+Use [frontend setup](frontend/README.md) for live and demo configuration, [OCR setup](ai-service/README.md) for the extraction service, and the [production runbook](docs/PRODUCTION_RUNBOOK.md) for services, secrets, database roles and migrations. Migrations run separately from the restricted runtime application. A checkout does not supply production credentials or verified external providers.
 
-```sh
-git switch main
-git pull --ff-only
-git switch -c feature/<future-feature>
-```
+## Current limits
 
-## Integration and acceptance
+**Passing CI is not production acceptance.** Container builds, PostgreSQL 17 roles and TLS, backup and restore, deployed browser behaviour, and real OCR, email and WhatsApp delivery still need their own acceptance. Do not use real customer data before then.
 
-The [main integration handoff](docs/MAIN_INTEGRATION_HANDOFF.md) records source commits, PR/merge evidence, exact validation and remaining environment gates. [Project progress](PROJECT_PROGRESS.md) describes the current modules; the [branch guide](docs/CONSOLIDATED_APP_BRANCH.md) explains the preserved historical branches. This branch policy takes effect when the integration PR merges; before that, this is the proposed main documentation.
+Do not deploy the OCR service while its Pillow security advisory ([GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)) is open.
 
-All old development branches remain available and were not modified or deleted by this integration. They are historical/development references, not additional sources required to run the app. Historical reports remain available and are dated; current status supersedes their older descriptions of missing features.
+## Older documents
 
-**Code integration is separate from production acceptance.** Fresh production container/volume bootstrap, PostgreSQL 17 TLS/HBA, deployed browser/ingress behavior, encrypted recovery and real OCR, SMTP and WhatsApp provider delivery require the environments and acceptance steps documented in the handoff.
+Documents under `docs/` that name another branch, such as `dev/fatima` or `dev/suleman`, are dated records. They explain past decisions and evidence. They are not current instructions.

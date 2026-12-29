@@ -1,0 +1,5 @@
+# Both developers own everything, so GitHub asks the other person to review
+# each pull request. Do not give a path a single owner: that person could not
+# approve their own pull request, and it could never merge.
+# Who leads each area is in CONTRIBUTING.md.
+* @aviongg @fasghar2003

@@ -1,5 +1,7 @@
 # FinSight final main integration handoff
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 Date: 8 October 2026 (Asia/Karachi). Repository: [aviongg/sme-financial-webapp](https://github.com/aviongg/sme-financial-webapp).
 
 This integration makes **main the canonical branch containing the complete current FinSight MVP**. Future development starts from main; no historical branch combining is required. Code integration and production/provider acceptance are separate.

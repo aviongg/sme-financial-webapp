@@ -1,5 +1,7 @@
 # FinSight Phase 2 Implementation State & Dependency Register
 
+> **Historical record.** This document describes earlier work and may name branches, commits and migration numbers that are no longer current. For how to work today, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 **Version:** `2.15`
 **Last Updated:** 29 October 2026
 **Canonical Branch:** `dev/suleman`

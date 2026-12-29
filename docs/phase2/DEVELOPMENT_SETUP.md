@@ -9,7 +9,7 @@ CI uses Node 22 / Java 21 / Python 3.11. Playwright is a declared pinned dev dep
 The product harness needs an exported Maven test classpath, not another tool's installation
 or a prior test XML. Production-target role/TLS acceptance is explicitly separate.
 
-Use one verified `dev/fatima` checkout. Never use production data/credentials for local acceptance. This onboarding changes documentation and restores ignored local dependencies; it does not deploy services, provision a permanent database or store machine-specific secrets/configuration in Git.
+Work on a short-lived branch from `main`, as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes. Later sections that name `dev/fatima` record past results. Never use production data/credentials for local acceptance. This onboarding changes documentation and restores ignored local dependencies; it does not deploy services, provision a permanent database or store machine-specific secrets/configuration in Git.
 
 ## Prerequisites and dependency authority
 
@@ -25,11 +25,11 @@ git remote -v
 git status --short
 git branch --show-current
 git fetch origin
-git rev-parse HEAD origin/main origin/dev/fatima
-git rev-list --left-right --count HEAD...origin/dev/fatima
+git rev-parse HEAD origin/main
+git rev-list --left-right --count HEAD...origin/main
 ```
 
-A clean, strictly behind dev/fatima may be updated with `git merge --ff-only origin/dev/fatima` while on dev/fatima. Divergence requires inspecting and safely merging, not reset or force-push. No checkout/merge command is safe to run blindly over unrelated changes.
+A clean `main` that is only behind may be updated with `git pull --ff-only`. Divergence requires inspecting and safely merging, not reset or force-push. No checkout/merge command is safe to run blindly over unrelated changes.
 
 ## Backend tests and runtime
 
