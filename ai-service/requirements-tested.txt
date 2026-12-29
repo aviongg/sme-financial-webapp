@@ -6,7 +6,7 @@ cffi==2.1.1
 charset-normalizer==3.5.1
 click==8.5.0
 colorama==0.4.6
-cryptography==50.0.1
+cryptography==51.0.1
 fastapi==0.141.1
 google-api-core==2.38.0
 google-auth==2.58.0
