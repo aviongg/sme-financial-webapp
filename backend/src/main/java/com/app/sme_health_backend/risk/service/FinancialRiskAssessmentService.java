@@ -48,13 +48,16 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FinancialRiskAssessmentService {
 
     private static final String VERSION = "1.1";
+    private static final int PAYMENT_PRESSURE_DAYS = 30;
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Karachi");
 
     private final DailyCashForecastService forecastService;
@@ -62,8 +65,6 @@ public class FinancialRiskAssessmentService {
     private final AccountMovementRepository movementRepository;
     private final FinancialObligationService obligationService;
     private final FinancialObligationRepository obligationRepository;
-    private final ObligationPaymentScheduleRepository scheduleRepository;
-    private final ObligationPaymentAllocationRepository allocationRepository;
     private final CounterpartyRepository counterpartyRepository;
     private final RecurringRuleRepository recurringRuleRepository;
     private final RecurringRuleOccurrenceRepository recurringOccurrenceRepository;
@@ -77,8 +78,6 @@ public class FinancialRiskAssessmentService {
             AccountMovementRepository movementRepository,
             FinancialObligationService obligationService,
             FinancialObligationRepository obligationRepository,
-            ObligationPaymentScheduleRepository scheduleRepository,
-            ObligationPaymentAllocationRepository allocationRepository,
             CounterpartyRepository counterpartyRepository,
             RecurringRuleRepository recurringRuleRepository,
             RecurringRuleOccurrenceRepository recurringOccurrenceRepository,
@@ -91,8 +90,6 @@ public class FinancialRiskAssessmentService {
         this.movementRepository = movementRepository;
         this.obligationService = obligationService;
         this.obligationRepository = obligationRepository;
-        this.scheduleRepository = scheduleRepository;
-        this.allocationRepository = allocationRepository;
         this.counterpartyRepository = counterpartyRepository;
         this.recurringRuleRepository = recurringRuleRepository;
         this.recurringOccurrenceRepository = recurringOccurrenceRepository;
@@ -165,7 +162,9 @@ public class FinancialRiskAssessmentService {
         evaluateProjectedCashDeficit(forecast, currency, horizonDays, uniqueInsights, categoryAssessments);
 
         // R02 — Upcoming Payment Pressure
-        evaluateUpcomingPaymentPressure(forecast, businessId, currency, asOfDate, availableCash, uniqueInsights, categoryAssessments);
+        DailyCashForecastResponse paymentForecast = horizonDays >= PAYMENT_PRESSURE_DAYS ? forecast
+                : forecastService.getDailyCashForecast(context, currency, PAYMENT_PRESSURE_DAYS, asOfDate.toString());
+        evaluateUpcomingPaymentPressure(paymentForecast, currency, asOfDate, availableCash, uniqueInsights, categoryAssessments);
 
         // R03 & R04 — Overdue Receivables and Customer Concentration
         evaluateReceivablesAndConcentration(context, businessId, currency, asOfDate, uniqueInsights, categoryAssessments);
@@ -385,7 +384,6 @@ public class FinancialRiskAssessmentService {
     // =========================================================================
     private void evaluateUpcomingPaymentPressure(
             DailyCashForecastResponse forecast,
-            UUID businessId,
             String currency,
             LocalDate asOfDate,
             BigDecimal availableCash,
@@ -393,107 +391,16 @@ public class FinancialRiskAssessmentService {
             List<RiskCategoryAssessment> categoryAssessments
     ) {
         LocalDate date7 = asOfDate.plusDays(7);
-        LocalDate date30 = asOfDate.plusDays(30);
+        LocalDate date30 = asOfDate.plusDays(PAYMENT_PRESSURE_DAYS);
 
-        List<FinancialObligation> openPayables = obligationRepository.findByBusinessIdAndDirection(businessId, ObligationDirection.PAYABLE).stream()
-                .filter(o -> o.getStatus() == ObligationStatus.OPEN && currency.equalsIgnoreCase(o.getCurrency()))
-                .toList();
-
-        List<FinancialObligation> openReceivables = obligationRepository.findByBusinessIdAndDirection(businessId, ObligationDirection.RECEIVABLE).stream()
-                .filter(o -> o.getStatus() == ObligationStatus.OPEN && currency.equalsIgnoreCase(o.getCurrency()))
-                .toList();
-
-        // Calculate paid amounts per obligation from confirmed allocations
-        Map<UUID, BigDecimal> paidByObligation = new HashMap<>();
-        for (ObligationPaymentAllocation alloc : allocationRepository.findByBusinessId(businessId)) {
-            if (alloc.getStatus() == AllocationStatus.EFFECTIVE && alloc.getAmount() != null) {
-                paidByObligation.merge(alloc.getObligationId(), alloc.getAmount(), BigDecimal::add);
-            }
-        }
-
-        // Query planned schedules
-        List<ObligationPaymentSchedule> allSchedules = scheduleRepository.findByBusinessId(businessId).stream()
-                .filter(s -> s.getStatus() == ScheduleStatus.PLANNED)
-                .toList();
-        Map<UUID, List<ObligationPaymentSchedule>> schedulesByOb = allSchedules.stream()
-                .collect(Collectors.groupingBy(ObligationPaymentSchedule::getObligationId));
-
-        // Overdue bills are payable now, so they count towards both windows.
+        // Payments and collections come from the forecast, so each unpaid amount is counted once, on the same day as there.
         BigDecimal overdue = overduePayables(forecast);
         List<RiskEvidenceReference> overdueEvidence = overduePayableEvidence(forecast);
-        BigDecimal payables7 = overdue;
-        BigDecimal payables30 = overdue;
-        List<RiskEvidenceReference> evidence7 = new ArrayList<>(overdueEvidence);
+        BigDecimal payables7 = sumThrough(forecast, date7, DailyForecastRow::expectedPayableSettlements);
+        BigDecimal payables30 = sumThrough(forecast, date30, DailyForecastRow::expectedPayableSettlements);
+        List<RiskEvidenceReference> evidence7 = supplierPaymentEvidence(forecast, date7);
 
-        for (FinancialObligation ob : openPayables) {
-            BigDecimal paid = paidByObligation.getOrDefault(ob.getId(), BigDecimal.ZERO);
-            BigDecimal outstanding = ob.getOriginalAmount().subtract(paid);
-            if (outstanding.compareTo(BigDecimal.ZERO) <= 0) continue;
-
-            List<ObligationPaymentSchedule> schedules = schedulesByOb.getOrDefault(ob.getId(), Collections.emptyList());
-            if (!schedules.isEmpty()) {
-                for (ObligationPaymentSchedule s : schedules) {
-                    BigDecimal exp = s.getExpectedAmount();
-                    if (exp == null || exp.compareTo(BigDecimal.ZERO) <= 0) continue;
-                    if (!s.getExpectedDate().isBefore(asOfDate) && !s.getExpectedDate().isAfter(date7)) {
-                        payables7 = payables7.add(exp);
-                        if (evidence7.size() < 5) {
-                            evidence7.add(new RiskEvidenceReference(
-                                    EvidenceType.FINANCIAL_OBLIGATION,
-                                    s.getId().toString(),
-                                    "Scheduled payable installment due " + s.getExpectedDate() + " (" + (ob.getReferenceNumber() != null ? ob.getReferenceNumber() : ob.getId()) + ")",
-                                    scale(exp),
-                                    s.getExpectedDate(),
-                                    null,
-                                    Map.of("obligationId", ob.getId().toString())
-                            ));
-                        }
-                    }
-                    if (!s.getExpectedDate().isBefore(asOfDate) && !s.getExpectedDate().isAfter(date30)) {
-                        payables30 = payables30.add(exp);
-                    }
-                }
-            } else {
-                if (ob.getDueDate() != null) {
-                    if (!ob.getDueDate().isBefore(asOfDate) && !ob.getDueDate().isAfter(date7)) {
-                        payables7 = payables7.add(outstanding);
-                        if (evidence7.size() < 5) {
-                            evidence7.add(new RiskEvidenceReference(
-                                    EvidenceType.FINANCIAL_OBLIGATION,
-                                    ob.getId().toString(),
-                                    "Payable obligation due " + ob.getDueDate() + " (" + (ob.getReferenceNumber() != null ? ob.getReferenceNumber() : ob.getId()) + ")",
-                                    scale(outstanding),
-                                    ob.getDueDate(),
-                                    null,
-                                    Map.of("originalAmount", ob.getOriginalAmount())
-                            ));
-                        }
-                    }
-                    if (!ob.getDueDate().isBefore(asOfDate) && !ob.getDueDate().isAfter(date30)) {
-                        payables30 = payables30.add(outstanding);
-                    }
-                }
-            }
-        }
-
-        // Expected customer collections
-        BigDecimal receivables7 = BigDecimal.ZERO;
-        for (FinancialObligation ob : openReceivables) {
-            BigDecimal collected = paidByObligation.getOrDefault(ob.getId(), BigDecimal.ZERO);
-            BigDecimal outstanding = ob.getOriginalAmount().subtract(collected);
-            if (outstanding.compareTo(BigDecimal.ZERO) <= 0) continue;
-
-            List<ObligationPaymentSchedule> schedules = schedulesByOb.getOrDefault(ob.getId(), Collections.emptyList());
-            if (!schedules.isEmpty()) {
-                for (ObligationPaymentSchedule s : schedules) {
-                    if (!s.getExpectedDate().isBefore(asOfDate) && !s.getExpectedDate().isAfter(date7)) {
-                        receivables7 = receivables7.add(s.getExpectedAmount());
-                    }
-                }
-            } else if (ob.getDueDate() != null && !ob.getDueDate().isBefore(asOfDate) && !ob.getDueDate().isAfter(date7)) {
-                receivables7 = receivables7.add(outstanding);
-            }
-        }
+        BigDecimal receivables7 = sumThrough(forecast, date7, DailyForecastRow::expectedReceivableCollections);
 
         int insightCount = 0;
         RiskSeverity categoryHighest = RiskSeverity.LOW;
@@ -506,7 +413,7 @@ public class FinancialRiskAssessmentService {
                     RiskCategory.UPCOMING_PAYMENTS,
                     RiskSeverity.HIGH,
                     "Overdue Supplier Bills of " + currency + " " + scale(overdue),
-                    "Supplier bills totalling " + currency + " " + scale(overdue) + " are past their due or planned payment date, against current cash of " + currency + " " + scale(availableCash) + ".",
+                    "Supplier bills totalling " + currency + " " + scale(overdue) + " are unpaid, past their payment date and not rescheduled, against current cash of " + currency + " " + scale(availableCash) + ".",
                     "Overdue bills can be demanded at any time. Late payment can lead to penalties, stopped supplies or worse credit terms.",
                     currency,
                     scaleAmount(overdue),
@@ -614,25 +521,56 @@ public class FinancialRiskAssessmentService {
                 ? BigDecimal.ZERO : new BigDecimal(forecast.summary().overduePayablesTotal());
     }
 
+    private static BigDecimal sumThrough(DailyCashForecastResponse forecast, LocalDate lastDate, Function<DailyForecastRow, String> amount) {
+        if (forecast == null || forecast.dailyRows() == null) return BigDecimal.ZERO;
+        return forecast.dailyRows().stream()
+                .filter(row -> !row.date().isAfter(lastDate))
+                .map(row -> new BigDecimal(amount.apply(row)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     private static List<RiskEvidenceReference> overduePayableEvidence(DailyCashForecastResponse forecast) {
-        if (forecast == null || forecast.dailyRows() == null) return List.of();
+        return supplierItems(forecast)
+                .filter(FinancialRiskAssessmentService::isOverdueBill)
+                .sorted(Comparator.comparing(ForecastItemDetail::originalDate).thenComparing(ForecastItemDetail::sourceId))
+                .limit(5)
+                .map(FinancialRiskAssessmentService::supplierBillEvidence)
+                .toList();
+    }
+
+    private static List<RiskEvidenceReference> supplierPaymentEvidence(DailyCashForecastResponse forecast, LocalDate lastDate) {
+        return supplierItems(forecast)
+                .filter(item -> !item.forecastDate().isAfter(lastDate))
+                .sorted(Comparator.comparing(ForecastItemDetail::originalDate).thenComparing(ForecastItemDetail::sourceId))
+                .limit(5)
+                .map(FinancialRiskAssessmentService::supplierBillEvidence)
+                .toList();
+    }
+
+    /** Bills and installments behind expected supplier payments; recurring expenses are assessed by R05. */
+    private static Stream<ForecastItemDetail> supplierItems(DailyCashForecastResponse forecast) {
+        if (forecast == null || forecast.dailyRows() == null) return Stream.empty();
         return forecast.dailyRows().stream()
                 .filter(row -> row.contributingItems() != null)
                 .flatMap(row -> row.contributingItems().stream())
-                .filter(item -> DailyCashForecastService.OVERDUE_BILL_SOURCE_TYPE.equals(item.sourceType()))
-                .sorted(Comparator.comparing(ForecastItemDetail::originalDate).thenComparing(ForecastItemDetail::sourceId))
-                .limit(5)
-                .map(item -> new RiskEvidenceReference(
-                        EvidenceType.FINANCIAL_OBLIGATION,
-                        item.sourceId(),
-                        "Overdue supplier bill: " + (item.referenceNumber() != null ? item.referenceNumber() : item.sourceId())
-                                + " (due " + item.originalDate() + ")",
-                        item.amount(),
-                        item.originalDate(),
-                        item.counterpartyName(),
-                        Map.of("referenceNumber", item.referenceNumber() != null ? item.referenceNumber() : "")
-                ))
-                .toList();
+                .filter(item -> "PAYABLE".equals(item.direction()) && !item.sourceType().startsWith("RECURRING_RULE"));
+    }
+
+    private static boolean isOverdueBill(ForecastItemDetail item) {
+        return DailyCashForecastService.OVERDUE_BILL_SOURCE_TYPE.equals(item.sourceType());
+    }
+
+    private static RiskEvidenceReference supplierBillEvidence(ForecastItemDetail item) {
+        String reference = item.referenceNumber() != null ? item.referenceNumber() : item.sourceId();
+        return new RiskEvidenceReference(
+                EvidenceType.FINANCIAL_OBLIGATION,
+                item.sourceId(),
+                (isOverdueBill(item) ? "Overdue supplier bill: " : "Supplier payment: ") + reference + " (payment expected " + item.originalDate() + ")",
+                item.amount(),
+                item.originalDate(),
+                item.counterpartyName(),
+                Map.of("referenceNumber", item.referenceNumber() != null ? item.referenceNumber() : "")
+        );
     }
 
     // =========================================================================

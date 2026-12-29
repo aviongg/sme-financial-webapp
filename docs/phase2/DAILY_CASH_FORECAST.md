@@ -59,14 +59,15 @@ Expected outflows on day $T$ aggregate:
 3.  **Recurring Expenses:** Active recurring rules with `eventType = OPERATING_EXPENSE_PAYMENT` projected according to frequency schedule, deduplicated against existing posted/draft occurrences.
 
 #### 2.3.1 Overdue bills: working assumption
-> Working rule, awaiting joint approval by Fatima and Suleman. It lives only in `OverdueBillPolicy`.
+> Follows decision 3 of Suleman's architecture review (29 December 2026): only the unpaid, unscheduled balance goes on the first forecast day, labelled as assumed; a rescheduled amount moves to its new date and is counted once; actual cash stays unchanged. The payment date lives only in `OverdueBillPolicy`.
 
 *   An overdue bill is assumed paid immediately, on the evaluation date.
 *   A bill with a payment plan follows the plan. Rescheduling to a future date removes it from the overdue amount; a missed installment counts as overdue even if the bill itself is due later. Anything the plan does not cover follows the bill's due date.
-*   Payments already made reduce the earliest installments first. A bill due today is due, not overdue.
+*   Payments made before a plan was set count towards the part of the bill the plan leaves out. Later payments clear the oldest date first, with the part outside the plan dated at the bill's due date. The same split applies to customer invoices.
+*   A bill due today is due, not overdue.
 *   `paymentDelayDays` in a scenario moves the assumed payment date too.
 *   The forecast labels the assumption with the `OVERDUE_PAYABLES_ASSUMED_PAID` warning, and each bill appears as an `OVERDUE_PAYABLE` item with its original due date.
-*   `summary.overduePayablesTotal` is the single overdue-bills figure. The risk page, action centre and dashboard read it from the forecast. Aging and the payables list still report by contractual due date.
+*   Payment expectation and ageing are different figures. `summary.overduePayablesTotal` is what is expected to be paid now; the risk page and action centre use it. Ageing reports, the payables list and the dashboard's overdue payables count from the original due date, and rescheduling never changes them.
 
 Worked example, 1 November, cash 100,000.00:
 
@@ -77,7 +78,9 @@ Worked example, 1 November, cash 100,000.00:
 | C | 20,000.00 due 20 Dec, installments of 8,000.00 on 25 Oct (missed) and 12,000.00 on 25 Nov | 8,000.00 | 1 Nov, then 25 Nov |
 | D | 5,000.00 due 1 Nov | 0.00 | 1 Nov |
 
-Overdue total 58,000.25. Cash closes at 36,999.75 on 1 Nov, 6,999.75 on 15 Nov and -5,000.25 on 25 Nov.
+Part-paid example: a 100,000.00 bill is overdue, 30,000.00 is paid, then 40,000.00 is rescheduled. 30,000.00 is assumed paid on $T_0$ and 40,000.00 on the new date.
+
+In the table, the overdue total is 58,000.25. Cash closes at 36,999.75 on 1 Nov, 6,999.75 on 15 Nov and -5,000.25 on 25 Nov.
 
 ### 2.4 Event Precedence & Deduplication Rules
 *   **Active Rules Only:** Rules with `status = ACTIVE` and matching currency are processed. `PAUSED` and `ARCHIVED` rules are excluded.

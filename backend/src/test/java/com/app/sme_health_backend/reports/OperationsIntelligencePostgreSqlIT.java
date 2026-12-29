@@ -18,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -124,7 +125,7 @@ class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
 
     private String overdueInRisk(Actor a) throws Exception {
         for (JsonNode insight : getJson(a, "/api/finance/risk/assessment").get("insights")) {
-            if ("R02_OVERDUE_PAYABLES".equals(insight.get("riskCode").asText())) return insight.get("affectedAmount").asText();
+            if ("R02_OVERDUE_PAYABLES".equals(insight.get("riskCode").asText())) return insight.get("affectedAmount").decimalValue().setScale(2).toPlainString();
         }
         return null;
     }
@@ -133,7 +134,7 @@ class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
         return getJson(a, "/api/finance/forecast/daily").get("summary").get("overduePayablesTotal").asText();
     }
 
-    /** F1 acceptance: forecast, risk page and action center (and dashboard) report the same overdue amount. */
+    /** F1 acceptance: forecast, risk page and action center report the same overdue amount. */
     @Test
     void forecastRiskAndActionCenterAgreeOnOverdueBills() throws Exception {
         Actor owner = owner();
@@ -152,6 +153,8 @@ class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
         paymentPlans.setPaymentPlan(new BusinessAccessContext(userId, owner.businessId(), MembershipRole.OWNER), key(), second.getId(),
                 new PaymentPlanRequest(List.of(new PaymentPlanInstallmentRequest(1, TODAY.plusDays(12).toString(), "8000.00", null))));
         assertOverdueEverywhere(owner, "50000.25");
+        // Rescheduling changes when payment is expected, never how old the bill is.
+        assertAgeing(owner, "58000.25");
 
         Actor viewer = actor(owner.businessId(), MembershipRole.VIEWER);
         assertEquals("50000.25", overdueInActionCenter(viewer));
@@ -166,6 +169,88 @@ class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
         assertEquals(expected, overdueInForecast(a));
         assertEquals(expected, overdueInRisk(a));
         assertEquals(expected, overdueInActionCenter(a));
+    }
+
+    /** Decision 3: only the unpaid, unscheduled balance is due now; the rescheduled part counts once, on its new date. */
+    @Test
+    void partPaidAndPartlyRescheduledBillIsSplitOnce() throws Exception {
+        Actor owner = owner();
+        UUID account = account(owner, "80000.00");
+        UUID supplier = counterparty(owner, "Beta Supplies", "SUPPLIER");
+        UUID userId = owner.fixture().user().getId();
+        FinancialObligation bill = obligations.saveAndFlush(new FinancialObligation(owner.businessId(), supplier, ObligationDirection.PAYABLE,
+                ObligationSourceType.SUPPLIER_BILL, "SRC-PART", "BILL-PART", TODAY.minusDays(40), TODAY.minusDays(10),
+                new BigDecimal("100000.00"), "PKR", "Part paid", userId));
+        settle(owner, bill.getId(), account, "30000.00");
+        paymentPlans.setPaymentPlan(new BusinessAccessContext(userId, owner.businessId(), MembershipRole.OWNER), key(), bill.getId(),
+                new PaymentPlanRequest(List.of(new PaymentPlanInstallmentRequest(1, TODAY.plusDays(5).toString(), "40000.00", null))));
+
+        assertOverdueEverywhere(owner, "30000.00");
+        assertAgeing(owner, "70000.00");
+        JsonNode forecast = getJson(owner, "/api/finance/forecast/daily");
+        assertEquals("50000.00", forecast.get("summary").get("startingCash").asText(), "Only the real payment changes actual cash");
+        assertEquals("30000.00", forecast.get("dailyRows").get(0).get("expectedPayableSettlements").asText());
+        assertEquals("40000.00", forecast.get("dailyRows").get(5).get("expectedPayableSettlements").asText());
+        assertEquals("70000.00", forecast.get("summary").get("totalExpectedOutflows").asText());
+
+        assertEquals("7D 20000.00", pressure(owner), "70,000 still owed against 50,000 cash");
+    }
+
+    /** Payment pressure: day 7 is inside the 7-day window, day 8 only in the 30-day one, day 31 in neither. */
+    @Test
+    void paymentPressureWindowsCountEachAmountOnce() throws Exception {
+        Actor owner = owner();
+        UUID account = account(owner, "50000.00");
+        UUID supplier = counterparty(owner, "Beta Supplies", "SUPPLIER");
+        UUID customer = counterparty(owner, "Alpha Traders", "CUSTOMER");
+
+        obligation(owner, supplier, ObligationDirection.PAYABLE, "60000.00", TODAY.plusDays(31));
+        assertNull(pressure(owner));
+        obligation(owner, supplier, ObligationDirection.PAYABLE, "60000.00", TODAY.plusDays(30));
+        assertEquals("30D 10000.00", pressure(owner), "60,000 against 50,000 cash");
+        obligation(owner, supplier, ObligationDirection.PAYABLE, "20000.00", TODAY.plusDays(8));
+        assertEquals("30D 30000.00", pressure(owner), "80,000 against 50,000 cash");
+
+        FinancialObligation rescheduled = obligation(owner, supplier, ObligationDirection.PAYABLE, "60000.00", TODAY.minusDays(3));
+        plan(owner, rescheduled, TODAY.plusDays(7), "60000.00");
+        settle(owner, rescheduled.getId(), account, "10000.00");
+        assertNull(overdueInRisk(owner), "Fully rescheduled");
+        assertEquals("7D 10000.00", pressure(owner), "50,000 left to pay on day 7 against 40,000 cash");
+
+        FinancialObligation invoice = obligation(owner, customer, ObligationDirection.RECEIVABLE, "8000.00", TODAY.plusDays(5));
+        plan(owner, invoice, TODAY.plusDays(5), "8000.00");
+        settle(owner, invoice.getId(), account, "3000.00");
+        assertEquals("7D 2000.00", pressure(owner), "43,000 cash plus the 5,000 still to collect");
+        obligation(owner, customer, ObligationDirection.RECEIVABLE, "20000.00", TODAY.minusDays(1));
+        assertEquals("7D 2000.00", pressure(owner), "Overdue customer invoices are not counted on");
+    }
+
+    private FinancialObligation obligation(Actor a, UUID counterparty, ObligationDirection direction, String amount, LocalDate due) {
+        String ref = "REF-" + UUID.randomUUID();
+        return obligations.saveAndFlush(new FinancialObligation(a.businessId(), counterparty, direction,
+                direction == ObligationDirection.PAYABLE ? ObligationSourceType.SUPPLIER_BILL : ObligationSourceType.CUSTOMER_INVOICE,
+                ref, ref, TODAY.minusDays(40), due, new BigDecimal(amount), "PKR", "Synthetic", a.fixture().user().getId()));
+    }
+
+    private void plan(Actor a, FinancialObligation obligation, LocalDate date, String amount) {
+        paymentPlans.setPaymentPlan(new BusinessAccessContext(a.fixture().user().getId(), a.businessId(), MembershipRole.OWNER), key(),
+                obligation.getId(), new PaymentPlanRequest(List.of(new PaymentPlanInstallmentRequest(1, date.toString(), amount, null))));
+    }
+
+    /** Window and gap of the payment pressure alert, asked with a 7-day forecast so the 30-day window needs its own. */
+    private String pressure(Actor a) throws Exception {
+        for (JsonNode i : getJson(a, "/api/finance/risk/assessment?horizonDays=7").get("insights")) {
+            if ("R02_UPCOMING_PAYMENT_PRESSURE".equals(i.get("riskCode").asText())) {
+                String id = i.get("id").asText();
+                return id.substring(id.lastIndexOf('-') + 1) + " " + i.get("affectedAmount").decimalValue().setScale(2).toPlainString();
+            }
+        }
+        return null;
+    }
+
+    private void assertAgeing(Actor a, String expected) throws Exception {
         assertEquals(expected, getJson(a, "/api/intelligence/position").get("overduePayables").asText());
+        assertEquals(expected, getJson(a, "/api/reports/financial-pack?from=" + TODAY.minusDays(60) + "&to=" + TODAY)
+                .get("aging").get("payables").get("overdueOutstanding").asText());
     }
 }

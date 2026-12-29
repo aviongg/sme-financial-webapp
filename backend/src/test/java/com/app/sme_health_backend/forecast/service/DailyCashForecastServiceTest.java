@@ -36,8 +36,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -561,7 +563,7 @@ class DailyCashForecastServiceTest {
                 .filter(w -> "OVERDUE_PAYABLES_ASSUMED_PAID".equals(w.code())).findFirst().orElseThrow();
         assertEquals("58000.25", label.amount());
         assertEquals(evalDate, label.affectedDate());
-        assertTrue(label.description().contains("assumes they are paid on 2026-11-01"), label.description());
+        assertTrue(label.description().contains("assumes it is paid on 2026-11-01"), label.description());
     }
 
     @Test
@@ -621,5 +623,108 @@ class DailyCashForecastServiceTest {
         assertEquals(List.of("60000.00", "60000.00", "60000.00", "90000.00", "90000.00", "65000.00", "65000.00", "50000.00"),
                 res.dailyRows().stream().map(DailyForecastRow::projectedClosingCash).toList());
         assertTrue(res.completeness().warnings().stream().anyMatch(w -> "OVERDUE_PAYABLES_ASSUMED_PAID".equals(w.code())));
+    }
+
+    /** One bill of 100,000.00, due 10 Oct, with a payment and a plan; cash is 200,000.00 on 1 Nov. */
+    private DailyCashForecastResponse partPaidBill(String paidAmount, boolean paidBeforePlan, String... novemberInstallments) {
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createAccount(UUID.randomUUID(), "HBL Main", "PKR", new BigDecimal("200000.00"), evalDate)));
+        FinancialObligation bill = createObligation(UUID.randomUUID(), UUID.randomUUID(), ObligationDirection.PAYABLE,
+                new BigDecimal("100000.00"), LocalDate.of(2026, 10, 10), "BILL-P");
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(bill));
+
+        Instant planSetAt = Instant.parse("2026-10-20T08:00:00Z");
+        List<ObligationPaymentSchedule> plan = new ArrayList<>();
+        for (int i = 0; i < novemberInstallments.length; i++) {
+            ObligationPaymentSchedule s = createSchedule(UUID.randomUUID(), bill.getId(), i + 1, LocalDate.of(2026, 11, 10 + 10 * i), new BigDecimal(novemberInstallments[i]));
+            ReflectionTestUtils.setField(s, "createdAt", planSetAt);
+            plan.add(s);
+        }
+        when(scheduleRepository.findByBusinessId(businessId)).thenReturn(plan);
+
+        ObligationPaymentAllocation paid = new ObligationPaymentAllocation(
+                businessId, bill.getId(), UUID.randomUUID(), new BigDecimal(paidAmount), LocalDate.of(2026, 10, 15), userId);
+        paid.setStatus(AllocationStatus.EFFECTIVE);
+        ReflectionTestUtils.setField(paid, "createdAt", planSetAt.plusSeconds(paidBeforePlan ? -3600 : 3600));
+        when(allocationRepository.findByBusinessId(businessId)).thenReturn(List.of(paid));
+
+        return forecastService.getDailyCashForecast(context, "PKR", 30, evalDate.toString());
+    }
+
+    @Test
+    @DisplayName("Part-paid bill with its whole balance rescheduled is not overdue and is paid once, on the new date")
+    void partPaidThenFullyRescheduled() {
+        DailyCashForecastResponse res = partPaidBill("60000.00", true, "40000.00");
+        assertEquals("0.00", res.summary().overduePayablesTotal());
+        assertEquals("0.00", row(res, evalDate).totalExpectedOutflows());
+        assertEquals("40000.00", row(res, LocalDate.of(2026, 11, 10)).totalExpectedOutflows());
+        assertEquals("40000.00", res.summary().totalExpectedOutflows());
+    }
+
+    @Test
+    @DisplayName("Part-paid and partly rescheduled bill puts only the unpaid, unscheduled balance on the first day")
+    void partPaidThenPartlyRescheduled() {
+        DailyCashForecastResponse res = partPaidBill("30000.00", true, "40000.00");
+        assertEquals("30000.00", res.summary().overduePayablesTotal());
+        assertEquals("30000.00", row(res, evalDate).totalExpectedOutflows());
+        assertEquals("40000.00", row(res, LocalDate.of(2026, 11, 10)).totalExpectedOutflows());
+        assertEquals("70000.00", res.summary().totalExpectedOutflows());
+    }
+
+    @Test
+    @DisplayName("A payment made after the plan was set reduces the plan's earliest installment")
+    void paymentAfterPlanReducesEarliestInstallment() {
+        DailyCashForecastResponse res = partPaidBill("30000.00", false, "50000.00", "50000.00");
+        assertEquals("0.00", res.summary().overduePayablesTotal());
+        assertEquals("20000.00", row(res, LocalDate.of(2026, 11, 10)).totalExpectedOutflows());
+        assertEquals("50000.00", row(res, LocalDate.of(2026, 11, 20)).totalExpectedOutflows());
+        assertEquals("70000.00", res.summary().totalExpectedOutflows());
+    }
+
+    @Test
+    @DisplayName("Matches the shared example contracts/fixtures/overdue-bill-part-scheduled.json, whenever the payment was recorded")
+    void matchesSharedPartScheduledExample() {
+        LocalDate asOf = LocalDate.of(2026, 12, 1);
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createAccount(UUID.randomUUID(), "HBL Main", "PKR", new BigDecimal("50000.00"), asOf)));
+        FinancialObligation bill = createObligation(UUID.randomUUID(), UUID.randomUUID(), ObligationDirection.PAYABLE,
+                new BigDecimal("30000.00"), LocalDate.of(2026, 11, 20), "B1");
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(bill));
+        ObligationPaymentSchedule plan = createSchedule(UUID.randomUUID(), bill.getId(), 1, LocalDate.of(2026, 12, 5), new BigDecimal("12000.00"));
+        when(scheduleRepository.findByBusinessId(businessId)).thenReturn(List.of(plan));
+        ObligationPaymentAllocation paid = new ObligationPaymentAllocation(
+                businessId, bill.getId(), UUID.randomUUID(), new BigDecimal("10000.00"), LocalDate.of(2026, 11, 25), userId);
+        paid.setStatus(AllocationStatus.EFFECTIVE);
+        when(allocationRepository.findByBusinessId(businessId)).thenReturn(List.of(paid));
+
+        for (int seconds : new int[] {-60, 60}) {
+            ReflectionTestUtils.setField(paid, "createdAt", plan.getCreatedAt().plusSeconds(seconds));
+            DailyCashForecastResponse res = forecastService.getDailyCashForecast(context, "PKR", 5, asOf.toString());
+            assertEquals("8000.00", res.summary().overduePayablesTotal());
+            assertEquals("50000.00", res.summary().startingCash());
+            assertEquals(List.of("42000.00", "42000.00", "42000.00", "42000.00", "30000.00", "30000.00"),
+                    res.dailyRows().stream().map(DailyForecastRow::projectedClosingCash).toList());
+        }
+    }
+
+    @Test
+    @DisplayName("Paying an installment that falls before the bill's due date settles that installment")
+    void paymentOfInstallmentBeforeDueDate() {
+        FinancialObligation bill = createObligation(UUID.randomUUID(), UUID.randomUUID(), ObligationDirection.PAYABLE,
+                new BigDecimal("100000.00"), LocalDate.of(2026, 11, 20), "BILL-I");
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(bill));
+        ObligationPaymentSchedule plan = createSchedule(UUID.randomUUID(), bill.getId(), 1, LocalDate.of(2026, 10, 25), new BigDecimal("40000.00"));
+        when(scheduleRepository.findByBusinessId(businessId)).thenReturn(List.of(plan));
+        ObligationPaymentAllocation paid = new ObligationPaymentAllocation(
+                businessId, bill.getId(), UUID.randomUUID(), new BigDecimal("40000.00"), LocalDate.of(2026, 10, 25), userId);
+        paid.setStatus(AllocationStatus.EFFECTIVE);
+        ReflectionTestUtils.setField(paid, "createdAt", plan.getCreatedAt().plusSeconds(60));
+        when(allocationRepository.findByBusinessId(businessId)).thenReturn(List.of(paid));
+
+        DailyCashForecastResponse res = forecastService.getDailyCashForecast(context, "PKR", 30, evalDate.toString());
+
+        assertEquals("0.00", res.summary().overduePayablesTotal());
+        assertEquals("60000.00", row(res, LocalDate.of(2026, 11, 20)).totalExpectedOutflows());
+        assertEquals("60000.00", res.summary().totalExpectedOutflows());
     }
 }

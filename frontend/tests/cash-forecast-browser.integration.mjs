@@ -398,7 +398,7 @@ try {
 
   const overdueLabel = page.getByRole('alert').filter({ hasText: 'Overdue supplier bills' });
   await overdueLabel.getByText('25,000.00 PKR').waitFor();
-  await overdueLabel.getByText(/this forecast treats overdue bills as paid on the date shown/).waitFor();
+  await overdueLabel.getByText(/not been rescheduled as paid on the date shown/).waitFor();
   mark('overdue bills show their amount and the assumed payment date as a labelled assumption');
 
   // 3. Verify Chart Rendering

@@ -74,7 +74,7 @@ test('Cash Forecast API client exposes expected functions', () => {
 
 
 test('Overdue bills are labelled as an assumption in English and Urdu', () => {
-  assert.match(forecastEn.overdueBillsAssumption, /assumption.*paid on the date shown/i);
+  assert.match(forecastEn.overdueBillsAssumption, /assumption.*not been rescheduled as paid on the date shown.*original due date/i);
   assert.match(forecastUr.overdueBillsAssumption, /مفروضہ/);
   const list = readFileSync(new URL('../src/components/records/forecast/ForecastWarningsList.tsx', import.meta.url), 'utf8');
   assert.match(list, /OVERDUE_PAYABLES_ASSUMED_PAID/, 'the label is keyed to the warning code the API sends');

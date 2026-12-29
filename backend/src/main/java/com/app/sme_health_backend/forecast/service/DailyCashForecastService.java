@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -202,11 +203,20 @@ public class DailyCashForecastService {
             if (outstanding.compareTo(BigDecimal.ZERO) < 0) outstanding = BigDecimal.ZERO;
             if (outstanding.compareTo(BigDecimal.ZERO) == 0) continue;
 
-            BigDecimal remainingPaidToAbsorb = paid;
+            BigDecimal outsidePlan = amountOutsidePlan(ob, entry.getValue());
+            BigDecimal paidOutsidePlan = paidBeforePlan(ob, entry.getValue(), allAllocations).min(outsidePlan);
+            BigDecimal remainingPaidToAbsorb = paid.subtract(paidOutsidePlan);
+            outsidePlan = outsidePlan.subtract(paidOutsidePlan);
             BigDecimal remainingOutstandingCap = outstanding;
             BigDecimal totalRemainingPlannedForOb = BigDecimal.ZERO;
 
             for (ObligationPaymentSchedule s : entry.getValue()) {
+                // Later payments clear the oldest date first; the part outside the plan is dated at the bill's due date.
+                if (ob.getDueDate() != null && ob.getDueDate().isBefore(s.getExpectedDate())) {
+                    BigDecimal absorbed = remainingPaidToAbsorb.min(outsidePlan);
+                    outsidePlan = outsidePlan.subtract(absorbed);
+                    remainingPaidToAbsorb = remainingPaidToAbsorb.subtract(absorbed);
+                }
                 BigDecimal installmentExp = s.getExpectedAmount();
                 if (remainingPaidToAbsorb.compareTo(BigDecimal.ZERO) > 0) {
                     BigDecimal absorbed = remainingPaidToAbsorb.min(installmentExp);
@@ -634,8 +644,8 @@ public class DailyCashForecastService {
                     "OVERDUE_PAYABLES_ASSUMED_PAID",
                     "WARNING",
                     "Overdue Supplier Bills",
-                    currency + " " + scaleAmount(overduePayablesTotal) + " in supplier bills is overdue. This forecast assumes they are paid on "
-                            + assumedDate + ". To plan a different date, set a payment plan on the bill.",
+                    currency + " " + scaleAmount(overduePayablesTotal) + " in supplier bills is unpaid, past its payment date and not rescheduled. This forecast assumes it is paid on "
+                            + assumedDate + ". Actual cash is unchanged. Ageing reports still count from the original due date.",
                     assumedDate,
                     scaleAmount(overduePayablesTotal)
             ));
@@ -716,6 +726,29 @@ public class DailyCashForecastService {
                 rows,
                 "Forecasts are deterministic projections based on existing schedules and user scenario assumptions. They do not represent guaranteed cash balances, insolvency determinations, or financial actuals."
         );
+    }
+
+    private static BigDecimal amountOutsidePlan(FinancialObligation obligation, List<ObligationPaymentSchedule> plan) {
+        BigDecimal planned = plan.stream().map(ObligationPaymentSchedule::getExpectedAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return obligation.getOriginalAmount().subtract(planned).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * Payments made before a plan was set belong first to the part the plan leaves out. Without this, a part-paid bill
+     * whose balance was rescheduled would have the earlier payment deducted from the new installments, and the balance
+     * would wrongly show as overdue.
+     */
+    private static BigDecimal paidBeforePlan(
+            FinancialObligation obligation,
+            List<ObligationPaymentSchedule> plan,
+            List<ObligationPaymentAllocation> allocations
+    ) {
+        Instant planSetAt = plan.stream().map(ObligationPaymentSchedule::getCreatedAt).min(Comparator.naturalOrder()).orElseThrow();
+        return allocations.stream()
+                .filter(a -> a.getStatus() == AllocationStatus.EFFECTIVE && obligation.getId().equals(a.getObligationId()))
+                .filter(a -> a.getCreatedAt().isBefore(planSetAt))
+                .map(ObligationPaymentAllocation::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** Projects one overdue bill or missed installment on the assumed payment date. */

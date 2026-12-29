@@ -140,7 +140,7 @@ public class FinancialIntelligenceService {
         position.put("receivablesOutstanding", Money.str(cash.outstanding(b, "RECEIVABLE")));
         position.put("payablesOutstanding", Money.str(cash.outstanding(b, "PAYABLE")));
         position.put("overdueReceivables", Money.str(cash.overdue(b, "RECEIVABLE", today)));
-        position.put("overduePayables", Money.str(overduePayables(ctx, today)));
+        position.put("overduePayables", Money.str(cash.overdue(b, "PAYABLE", today)));
         position.put("inventoryValue", Money.str(inventory.register(b).totalValue()));
         body.put("position", position);
         body.put("completeness", s.unclassifiedExpenses().signum() == 0 && s.unclassifiedRevenue().signum() == 0 ? "COMPLETE" : "PARTIAL_UNCLASSIFIED");
@@ -158,7 +158,7 @@ public class FinancialIntelligenceService {
         body.put("receivablesOutstanding", Money.str(cash.outstanding(b, "RECEIVABLE")));
         body.put("payablesOutstanding", Money.str(cash.outstanding(b, "PAYABLE")));
         body.put("overdueReceivables", Money.str(cash.overdue(b, "RECEIVABLE", today)));
-        body.put("overduePayables", Money.str(overduePayables(ctx, today)));
+        body.put("overduePayables", Money.str(cash.overdue(b, "PAYABLE", today)));
         InventoryReadService.Register register = inventory.register(b);
         body.put("inventoryValue", Money.str(register.totalValue()));
         body.put("itemsBelowReorder", register.itemsBelowReorder());
@@ -181,8 +181,11 @@ public class FinancialIntelligenceService {
         return body;
     }
 
-    /** The forecast owns this figure, so the dashboard and action center match the forecast and risk pages. */
-    private BigDecimal overduePayables(BusinessAccessContext ctx, LocalDate today) {
+    /**
+     * Bills to pay or reschedule now, as the forecast and risk pages show them. This is a payment expectation: a
+     * rescheduled amount drops out. Ageing, including overduePayables in position, keeps the original due date.
+     */
+    private BigDecimal billsToPayNow(BusinessAccessContext ctx, LocalDate today) {
         return new BigDecimal(forecast.getDailyCashForecast(ctx, "PKR", 1, today.toString()).summary().overduePayablesTotal());
     }
 
@@ -217,9 +220,9 @@ public class FinancialIntelligenceService {
         if (overdueAr.signum() > 0) actions.add(action("AR:OVERDUE", "OVERDUE_RECEIVABLES", "HIGH", "Collect overdue receivables",
                 "Customers owe overdue amounts past their due dates.", Money.str(overdueAr), List.of(evidence("OBLIGATIONS", null, "RECEIVABLE overdue")),
                 "/records/receivables", null));
-        BigDecimal overdueAp = overduePayables(ctx, today);
+        BigDecimal overdueAp = billsToPayNow(ctx, today);
         if (overdueAp.signum() > 0) actions.add(action("AP:OVERDUE", "OVERDUE_PAYABLES", "HIGH", "Pay or reschedule overdue bills",
-                "Supplier obligations are past due.", Money.str(overdueAp), List.of(evidence("OBLIGATIONS", null, "PAYABLE overdue")),
+                "Supplier bills are unpaid, past their payment date and not rescheduled.", Money.str(overdueAp), List.of(evidence("OBLIGATIONS", null, "PAYABLE overdue")),
                 "/records/payables", null));
         // 4. Finalized documents not yet recognized.
         for (Map<String, Object> d : jdbc.queryForList("""
