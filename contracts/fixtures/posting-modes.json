@@ -2,7 +2,7 @@
   "fixture": "posting-modes",
   "version": 1,
   "synthetic": true,
-  "description": "What must happen to the user's action and to the ledger when a posting succeeds or fails, in each mode. Every PostingPort implementation must pass every case on real PostgreSQL. Counts are the change made by the case.",
+  "description": "What must happen to the user's action and to the ledger when a posting succeeds or fails, in each mode. Every PostingPort implementation must pass every case on real PostgreSQL, through the application's own transaction manager. Counts are the change made by the case.",
   "cases": [
     {
       "case": "balanced",
@@ -47,6 +47,15 @@
         "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
         "SHADOW": { "userAction": "COMMITTED", "receipt": "ALREADY_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
         "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "ALREADY_POSTED", "journalsAdded": 0, "failuresRecorded": 0 }
+      }
+    },
+    {
+      "case": "retry-after-a-failure",
+      "given": "The event failed in SHADOW because its rule was missing. The rule now exists and the event is sent again, then once more; counts cover both",
+      "expected": {
+        "OFF": { "userAction": "COMMITTED", "receipt": "NOT_POSTED", "journalsAdded": 0, "failuresRecorded": 0 },
+        "SHADOW": { "userAction": "COMMITTED", "receipt": "POSTED and ALREADY_POSTED", "journalsAdded": 1, "failuresRecorded": 0 },
+        "AUTHORITATIVE": { "userAction": "COMMITTED", "receipt": "POSTED and ALREADY_POSTED", "journalsAdded": 1, "failuresRecorded": 0 }
       }
     },
     {

@@ -88,13 +88,13 @@ class FinancialContractsTests {
     @Test
     void aReceiptNamesAJournalOnlyWhenOneExists() {
         assertThatIllegalArgumentException().isThrownBy(() -> new PostingReceipt(
-                PostingReceipt.Status.SHADOW_FAILED, UUID.randomUUID(), 1L, "1", 1L, "UNBALANCED"));
+                PostingReceipt.Status.SHADOW_FAILED, UUID.randomUUID(), 1L, LocalDate.of(2026, 11, 30), "1", 1L, "UNBALANCED"));
         assertThatIllegalArgumentException().isThrownBy(() -> new PostingReceipt(
-                PostingReceipt.Status.SHADOW_FAILED, null, null, null, null, null));
+                PostingReceipt.Status.SHADOW_FAILED, null, null, null, null, null, null));
         assertThatIllegalArgumentException().isThrownBy(() -> new PostingReceipt(
-                PostingReceipt.Status.POSTED, UUID.randomUUID(), null, "1", 1L, null));
+                PostingReceipt.Status.POSTED, UUID.randomUUID(), 1L, null, "1", 1L, null));
         assertThatIllegalArgumentException().isThrownBy(() -> new PostingReceipt(
-                PostingReceipt.Status.NOT_POSTED, null, null, "1", null, null));
+                PostingReceipt.Status.NOT_POSTED, null, null, null, "1", null, null));
     }
 
     @Test

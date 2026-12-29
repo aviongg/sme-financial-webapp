@@ -15,7 +15,9 @@ Changing a meaning needs a new version. All data is made up.
 1. The module that owns a business action sends an `AccountingEvent` through `PostingPort`, inside its own database
    transaction. It gives business facts. Only the ledger chooses accounts, debits and credits.
 2. Business, event type and source (type, id, line, revision) identify a posting. The same event posts once.
-3. Journals are never changed. A correction is a reversal, then a new entry.
+3. Journals are never changed. A correction is a reversal, then a new entry. The ledger dates a reversal: the original
+   date if it is open, otherwise the first open day after it, never later than today. If no day is open, the reversal is
+   refused. No period is ever reopened silently. The original entry, the reason and the real time are kept.
 4. Normal verified actions post by rule. `MANUAL_JOURNAL`, `OPENING_BALANCE` and `EXCEPTIONAL_CORRECTION` need
    `ApprovalEvidence`. A manual journal's `category` names an approved entry template, such as `ACCRUED_UTILITIES`.
    Free-form account lines are not part of version 1.0.
@@ -32,8 +34,10 @@ Changing a meaning needs a new version. All data is made up.
 A journal's balance is checked by a deferred constraint. Left deferred, it runs at commit, when the savepoint is gone,
 and cancels the user's action even in `SHADOW`. So the check runs inside the savepoint
 (`SET CONSTRAINTS … IMMEDIATE`) and then returns to deferred, or the next journal in the same transaction would fail on
-its first line. `ShadowPostingBoundaryPostgreSqlIT` proves each of these on PostgreSQL.
-`fixtures/posting-modes.json` lists the cases the real implementation must pass.
+its first line. `ShadowPostingBoundaryPostgreSqlIT` proves each of these on PostgreSQL through the application's transaction
+manager. An exception must also be caught before it leaves a transactional method, or Spring rolls the whole action back at
+commit. `fixtures/posting-modes.json` lists the cases the real implementation must pass, through the application's own
+transaction manager.
 
 A lost database connection or a failed commit still cancels the action in every mode. A savepoint cannot prevent that.
 
@@ -63,10 +67,12 @@ Trial balance, drilldown and reconciliation reads are added with the ledger read
 | `missing-cost` | One sale without a stock issue makes cost, profit, stock and equity unavailable |
 | `two-businesses` | One business can never see or total the other's figures |
 | `overdue-bills` | Overdue bills are assumed paid immediately unless rescheduled |
+| `overdue-bill-part-scheduled` | Only the unpaid, unscheduled balance is assumed paid at once; the rescheduled part counts once |
+| `reversal-dates` | Which date a reversal or void carries, and when it is refused |
 | `posting-modes`, `approvals` | The posting and approval cases above |
 
 `accounts.json` names accounts for the fixtures only. It is not the product's chart of accounts, and these examples do
 not certify an accounting framework for any real business.
 
-Still to come, each with the package that needs it: closed-period reversal (S3), foreign currency (S5), loss-making and
+Still to come, each with the package that needs it: statements across a closed period (S3), foreign currency (S5), loss-making and
 no-history businesses (F7), and construction (F9, after its revenue policy is approved separately).

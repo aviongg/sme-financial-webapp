@@ -2,8 +2,6 @@ package com.app.sme_health_backend.financialcontracts.posting;
 
 import com.app.sme_health_backend.identity.dto.BusinessAccessContext;
 
-import java.time.LocalDate;
-
 /**
  * The only way to write to the ledger. A module calls it inside the database transaction of its own action.
  *
@@ -17,12 +15,22 @@ import java.time.LocalDate;
  *   <li>in SHADOW mode, on failure roll back to the savepoint, record the failure and return SHADOW_FAILED;</li>
  *   <li>in AUTHORITATIVE mode, let the failure propagate so the whole action is cancelled.</li>
  * </ol>
- * {@code contracts/fixtures/posting-modes.json} lists the cases every implementation must pass.
+ * <p>A SHADOW failure must also be caught before it leaves any transactional method. Spring marks the whole transaction
+ * for rollback when an exception crosses one, even if the caller catches it, and the user's action is then lost.
+ *
+ * <p>{@code contracts/fixtures/posting-modes.json} lists the cases every implementation must pass, through the
+ * application's own transaction manager.
  */
 public interface PostingPort {
     PostingReceipt post(BusinessAccessContext context, AccountingEvent event);
 
-    /** Posts the exact opposite of an earlier journal. Repeating the call returns ALREADY_POSTED. */
-    PostingReceipt reverse(BusinessAccessContext context, EventType originalType, SourceRef original,
-                           LocalDate reversalDate, String reason);
+    /**
+     * Posts the exact opposite of an earlier journal. Repeating the call returns ALREADY_POSTED.
+     *
+     * <p>The ledger chooses the date: the original accounting date if its period is open, otherwise the first open day
+     * after it, never later than today. If there is none the posting fails; a period is never reopened silently. The
+     * original journal stays unchanged, and the reversal keeps the reason and the time it was really made.
+     * {@link PostingReceipt#accountingDate()} tells the user which date was used.
+     */
+    PostingReceipt reverse(BusinessAccessContext context, EventType originalType, SourceRef original, String reason);
 }

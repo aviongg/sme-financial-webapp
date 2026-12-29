@@ -101,6 +101,52 @@ class ContractFixtureArithmeticTests {
     }
 
     @Test
+    void onlyTheUnscheduledBalanceIsAssumedPaidTodayAndTheRestCountsOnce() {
+        JsonNode fixture = ContractFixtures.load("overdue-bill-part-scheduled"), expected = fixture.get("expected");
+        JsonNode bill = fixture.get("payables").get(0);
+        BigDecimal unpaid = amount(bill.get("originalAmount")).subtract(amount(bill.get("paidAmount"))), unscheduled = unpaid;
+        Map<LocalDate, BigDecimal> moves = new TreeMap<>();
+        for (JsonNode part : bill.get("scheduled")) {
+            moves.merge(LocalDate.parse(part.get("date").asString()), amount(part).negate(), BigDecimal::add);
+            unscheduled = unscheduled.subtract(amount(part));
+        }
+        moves.merge(LocalDate.parse(fixture.get("asOf").asString()), unscheduled.negate(), BigDecimal::add);
+        assertThat(sum(moves.values()).negate()).as("counted once").isEqualByComparingTo(unpaid);
+        assertThat(unscheduled).isEqualByComparingTo(amount(expected.get("overduePayables")));
+        BigDecimal cash = amount(fixture.get("openingCash"));
+        assertThat(cash).isEqualByComparingTo(amount(expected.get("recordedCash")));
+        for (JsonNode day : expected.get("closingCash")) {
+            cash = cash.add(moves.getOrDefault(LocalDate.parse(day.get("date").asString()), BigDecimal.ZERO));
+            assertThat(cash).as(day.get("date").asString()).isEqualByComparingTo(amount(day));
+        }
+    }
+
+    @Test
+    void aReversalUsesTheOriginalDateOrTheFirstOpenDayAfterIt() {
+        for (JsonNode example : ContractFixtures.load("reversal-dates").get("cases")) {
+            LocalDate today = LocalDate.parse(example.get("today").asString());
+            LocalDate date = LocalDate.parse(example.get("originalDate").asString());
+            while (!date.isAfter(today) && !open(example.get("openPeriods"), date)) {
+                date = date.plusDays(1);
+            }
+            JsonNode expected = example.get("expected");
+            assertThat(expected.get("accepted").asBoolean()).as(example.get("case").asString()).isEqualTo(!date.isAfter(today));
+            assertThat(expected.get("reversalDate").isNull() ? null : expected.get("reversalDate").asString())
+                    .as(example.get("case").asString()).isEqualTo(date.isAfter(today) ? null : date.toString());
+        }
+    }
+
+    private static boolean open(JsonNode periods, LocalDate date) {
+        for (JsonNode period : periods) {
+            if (!date.isBefore(LocalDate.parse(period.get("from").asString()))
+                    && !date.isAfter(LocalDate.parse(period.get("to").asString()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     void shadowNeverCancelsAUserActionThatAuthoritativeWould() {
         List<String> statuses = Arrays.stream(PostingReceipt.Status.values()).map(Enum::name).toList();
         for (JsonNode example : ContractFixtures.load("posting-modes").get("cases")) {
