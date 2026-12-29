@@ -15,6 +15,7 @@ RUN ./mvnw clean package -DskipTests -B ${SOURCE_DATE_EPOCH:+-Dproject.build.out
 
 # Stage 2: Hardened Runtime
 FROM ${JAVA_RUNTIME_IMAGE}
+RUN apk upgrade --no-cache
 RUN addgroup -g 10001 -S finsight && adduser -u 10001 -S finsight -G finsight
 
 WORKDIR /app

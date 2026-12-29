@@ -22,6 +22,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# The standalone server needs only node, so the package managers are removed.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 RUN addgroup --system --gid 10001 nodejs && adduser --system --uid 10001 nextjs
 
 # Next standalone includes only the runtime dependencies traced by the build.

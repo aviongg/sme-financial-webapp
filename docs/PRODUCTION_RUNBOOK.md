@@ -134,7 +134,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml ps -a
 ```
 
 The image build includes backend, frontend, AI, Nginx, PostgreSQL, and the OCR
-egress proxy. Nginx uses stable `1.30.5-alpine`, verified against the official image
+egress proxy. Nginx uses stable `1.30.9-alpine`, verified against the official image
 manifest when this runbook was prepared; image build/runtime validation is still
 required. `storage-init` uses the Alpine image and exits successfully after
 creating `/storage/documents` with UID/GID 10001. Backend startup waits for that

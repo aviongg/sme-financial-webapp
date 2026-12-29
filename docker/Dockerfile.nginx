@@ -1,5 +1,8 @@
-ARG NGINX_IMAGE=nginx:1.30.5-alpine
+ARG NGINX_IMAGE=nginx:1.30.9-alpine
 FROM ${NGINX_IMAGE}
+
+# Patch system libraries; nginx itself stays at the version in the base tag.
+RUN apk upgrade --no-cache $(apk info -q | grep -v '^nginx')
 
 # Hardened non-root runtime permissions
 RUN chown -R nginx:nginx /var/cache/nginx /var/log/nginx /etc/nginx/conf.d \
