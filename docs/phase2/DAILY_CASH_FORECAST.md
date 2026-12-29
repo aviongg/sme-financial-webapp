@@ -1,10 +1,10 @@
 # Daily Cash Forecasting & Liquidity Simulation (A-W6-ADVANCED-CASH-FORECAST-V1)
 
-**Version:** `1.1`  
+**Version:** `1.2`  
 **Date:** 29 October 2026  
 **Status:** `INTEGRATION_VERIFIED` (Developer A Full-Stack Scope)  
 **Flyway Migration Reservation:** `0 new migrations` (Flyway head remains `V29__create_recurring_transactions.sql`; `V30` reserved for Developer B / Fatima F05)  
-**Contract Version:** `1.0.0`  
+**Contract Version:** `1.1` (overdue supplier bills included)  
 
 ---
 
@@ -55,7 +55,29 @@ Expected outflows on day $T$ aggregate:
 1.  **Supplier Payables:** Canonical obligations with `direction = PAYABLE` and `outstandingAmount > 0`:
     *   If installment payment plan exists, planned installments falling on day $T$.
     *   If no installment plan exists, remaining balance due on obligation `dueDate` if $T = \text{dueDate}$.
-2.  **Recurring Expenses:** Active recurring rules with `eventType = OPERATING_EXPENSE_PAYMENT` projected according to frequency schedule, deduplicated against existing posted/draft occurrences.
+2.  **Overdue supplier bills (contract 1.1):** Bills past their due date, and plan installments past their planned date, are assumed paid on $T_0$. See section 2.3.1.
+3.  **Recurring Expenses:** Active recurring rules with `eventType = OPERATING_EXPENSE_PAYMENT` projected according to frequency schedule, deduplicated against existing posted/draft occurrences.
+
+#### 2.3.1 Overdue bills: working assumption
+> Working rule, awaiting joint approval by Fatima and Suleman. It lives only in `OverdueBillPolicy`.
+
+*   An overdue bill is assumed paid immediately, on the evaluation date.
+*   A bill with a payment plan follows the plan. Rescheduling to a future date removes it from the overdue amount; a missed installment counts as overdue even if the bill itself is due later. Anything the plan does not cover follows the bill's due date.
+*   Payments already made reduce the earliest installments first. A bill due today is due, not overdue.
+*   `paymentDelayDays` in a scenario moves the assumed payment date too.
+*   The forecast labels the assumption with the `OVERDUE_PAYABLES_ASSUMED_PAID` warning, and each bill appears as an `OVERDUE_PAYABLE` item with its original due date.
+*   `summary.overduePayablesTotal` is the single overdue-bills figure. The risk page, action centre and dashboard read it from the forecast. Aging and the payables list still report by contractual due date.
+
+Worked example, 1 November, cash 100,000.00:
+
+| Bill | Facts | Overdue | Assumed payment |
+| :--- | :--- | ---: | :--- |
+| A | 60,000.50 due 10 Oct, 10,000.25 paid | 50,000.25 | 1 Nov |
+| B | 30,000.00 due 20 Oct, rescheduled to 15 Nov | 0.00 | 15 Nov |
+| C | 20,000.00 due 20 Dec, installments of 8,000.00 on 25 Oct (missed) and 12,000.00 on 25 Nov | 8,000.00 | 1 Nov, then 25 Nov |
+| D | 5,000.00 due 1 Nov | 0.00 | 1 Nov |
+
+Overdue total 58,000.25. Cash closes at 36,999.75 on 1 Nov, 6,999.75 on 15 Nov and -5,000.25 on 25 Nov.
 
 ### 2.4 Event Precedence & Deduplication Rules
 *   **Active Rules Only:** Rules with `status = ACTIVE` and matching currency are processed. `PAUSED` and `ARCHIVED` rules are excluded.
@@ -76,6 +98,7 @@ $$\text{ClosingCash}(i) = \text{OpeningCash}(i) + \text{NetMovement}(i)$$
 *   **Maximum Expected Shortfall:** $\max(0.00, -\min_{i} \text{ClosingCash}(i))$.
 *   **First Deficit Date:** The earliest calendar date where $\text{ClosingCash}(i) < 0.00$.
 *   **Payable Concentration Alert:** Triggered if a single day accounts for $> 40\%$ of total horizon outflows.
+*   **Overdue Supplier Bills:** Emitted when bills are overdue, with the amount and the assumed payment date.
 *   **Overdue Receivables Alert:** Emitted when past-due receivables exist, detailing total exposure excluded from the baseline daily timeline.
 
 ---
@@ -88,7 +111,7 @@ The simulation engine (`POST /api/finance/forecast/scenario-preview`) allows use
 | :--- | :--- | :--- | :--- |
 | `collectionDelayDays` | $0 \le d \le 60$ | $0$ | Shifts customer receivable collection dates forward by $d$ days. Receipts shifted beyond $T_0 + H$ drop out of the horizon. |
 | `collectionPercentage` | $0.00 \le p \le 100.00$ | $100.00$ | Applies a realization haircut: $\text{Inflow}' = \text{Inflow} \times (p / 100)$. |
-| `paymentDelayDays` | $0 \le d \le 60$ | $0$ | Shifts supplier payable settlement dates forward by $d$ days. |
+| `paymentDelayDays` | $0 \le d \le 60$ | $0$ | Shifts supplier payable settlement dates forward by $d$ days, including the assumed payment date of overdue bills. |
 | `includeOverdueReceivables`| `true` / `false` | `false` | Distributes past-due receivables linearly across `overdueSpreadDays` starting on $T_0$. |
 | `overdueSpreadDays` | $1 \le s \le 90$ | $30$ | Spread window for overdue receivables distribution. |
 

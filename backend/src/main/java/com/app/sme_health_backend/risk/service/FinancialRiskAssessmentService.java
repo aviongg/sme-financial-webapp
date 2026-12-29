@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FinancialRiskAssessmentService {
 
-    private static final String VERSION = "1.0";
+    private static final String VERSION = "1.1";
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Karachi");
 
     private final DailyCashForecastService forecastService;
@@ -158,11 +158,14 @@ public class FinancialRiskAssessmentService {
                 .filter(b -> b.compareTo(BigDecimal.ZERO) > 0)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        // R01 and the overdue part of R02 read the same forecast, so they cannot disagree on overdue bills.
+        DailyCashForecastResponse forecast = forecastService.getDailyCashForecast(context, currency, horizonDays, asOfDate.toString());
+
         // R01 — Projected Cash Deficit
-        evaluateProjectedCashDeficit(context, businessId, currency, asOfDate, horizonDays, uniqueInsights, categoryAssessments);
+        evaluateProjectedCashDeficit(forecast, currency, horizonDays, uniqueInsights, categoryAssessments);
 
         // R02 — Upcoming Payment Pressure
-        evaluateUpcomingPaymentPressure(businessId, currency, asOfDate, availableCash, uniqueInsights, categoryAssessments);
+        evaluateUpcomingPaymentPressure(forecast, businessId, currency, asOfDate, availableCash, uniqueInsights, categoryAssessments);
 
         // R03 & R04 — Overdue Receivables and Customer Concentration
         evaluateReceivablesAndConcentration(context, businessId, currency, asOfDate, uniqueInsights, categoryAssessments);
@@ -254,16 +257,12 @@ public class FinancialRiskAssessmentService {
     // R01 — PROJECTED CASH DEFICIT
     // =========================================================================
     private void evaluateProjectedCashDeficit(
-            BusinessAccessContext context,
-            UUID businessId,
+            DailyCashForecastResponse forecast,
             String currency,
-            LocalDate asOfDate,
             int horizonDays,
             Map<String, FinancialRiskInsight> uniqueInsights,
             List<RiskCategoryAssessment> categoryAssessments
     ) {
-        DailyCashForecastResponse forecast = forecastService.getDailyCashForecast(context, currency, horizonDays, asOfDate.toString());
-
         LocalDate firstDeficitDate = null;
         BigDecimal minBalance = BigDecimal.ZERO;
         DailyForecastRow minRow = null;
@@ -385,6 +384,7 @@ public class FinancialRiskAssessmentService {
     // R02 — UPCOMING PAYMENT PRESSURE
     // =========================================================================
     private void evaluateUpcomingPaymentPressure(
+            DailyCashForecastResponse forecast,
             UUID businessId,
             String currency,
             LocalDate asOfDate,
@@ -418,9 +418,12 @@ public class FinancialRiskAssessmentService {
         Map<UUID, List<ObligationPaymentSchedule>> schedulesByOb = allSchedules.stream()
                 .collect(Collectors.groupingBy(ObligationPaymentSchedule::getObligationId));
 
-        BigDecimal payables7 = BigDecimal.ZERO;
-        BigDecimal payables30 = BigDecimal.ZERO;
-        List<RiskEvidenceReference> evidence7 = new ArrayList<>();
+        // Overdue bills are payable now, so they count towards both windows.
+        BigDecimal overdue = overduePayables(forecast);
+        List<RiskEvidenceReference> overdueEvidence = overduePayableEvidence(forecast);
+        BigDecimal payables7 = overdue;
+        BigDecimal payables30 = overdue;
+        List<RiskEvidenceReference> evidence7 = new ArrayList<>(overdueEvidence);
 
         for (FinancialObligation ob : openPayables) {
             BigDecimal paid = paidByObligation.getOrDefault(ob.getId(), BigDecimal.ZERO);
@@ -495,6 +498,39 @@ public class FinancialRiskAssessmentService {
         int insightCount = 0;
         RiskSeverity categoryHighest = RiskSeverity.LOW;
 
+        if (overdue.compareTo(BigDecimal.ZERO) > 0) {
+            String insightId = "RISK-R02-OVERDUE-PAYABLES-" + currency;
+            uniqueInsights.put(insightId, new FinancialRiskInsight(
+                    insightId,
+                    "R02_OVERDUE_PAYABLES",
+                    RiskCategory.UPCOMING_PAYMENTS,
+                    RiskSeverity.HIGH,
+                    "Overdue Supplier Bills of " + currency + " " + scale(overdue),
+                    "Supplier bills totalling " + currency + " " + scale(overdue) + " are past their due or planned payment date, against current cash of " + currency + " " + scale(availableCash) + ".",
+                    "Overdue bills can be demanded at any time. Late payment can lead to penalties, stopped supplies or worse credit terms.",
+                    currency,
+                    scaleAmount(overdue),
+                    null,
+                    "Overdue as of " + asOfDate,
+                    asOfDate,
+                    asOfDate,
+                    overdueEvidence,
+                    new RiskActionRecommendation(
+                            "PAY_OR_RESCHEDULE_OVERDUE_BILLS",
+                            "Pay or reschedule overdue bills",
+                            "Pay the overdue bills, or agree new dates with the suppliers and record them as a payment plan so the forecast uses those dates.",
+                            Urgency.IMMEDIATE,
+                            "/records?view=payables"
+                    ),
+                    RiskCompleteness.COMPLETE
+            ));
+            insightCount++;
+            categoryHighest = RiskSeverity.HIGH;
+        }
+
+        String includingOverdue = overdue.compareTo(BigDecimal.ZERO) > 0
+                ? ", including " + currency + " " + scale(overdue) + " already overdue" : "";
+
         // Check 7-day payment pressure
         if (payables7.compareTo(BigDecimal.ZERO) > 0 && availableCash.compareTo(payables7) < 0) {
             BigDecimal gap7 = payables7.subtract(availableCash.add(receivables7));
@@ -508,7 +544,7 @@ public class FinancialRiskAssessmentService {
                     RiskCategory.UPCOMING_PAYMENTS,
                     severity,
                     "Upcoming 7-Day Payment Pressure: " + currency + " " + scale(payables7) + " Due",
-                    "Supplier obligations of " + currency + " " + scale(payables7) + " are due within the next 7 days, against current cash of " + currency + " " + scale(availableCash) + " (coverage gap: " + currency + " " + scale(reportedGap) + ").",
+                    "Supplier obligations of " + currency + " " + scale(payables7) + " are due within the next 7 days" + includingOverdue + ", against current cash of " + currency + " " + scale(availableCash) + " (coverage gap: " + currency + " " + scale(reportedGap) + ").",
                     "A high concentration of payments due in the immediate 7-day window without sufficient confirmed liquidity exposes the business to payment default risk.",
                     currency,
                     scaleAmount(reportedGap),
@@ -539,7 +575,7 @@ public class FinancialRiskAssessmentService {
                     RiskCategory.UPCOMING_PAYMENTS,
                     RiskSeverity.HIGH,
                     "Upcoming 30-Day Payment Pressure: " + currency + " " + scale(payables30) + " Due",
-                    "Supplier obligations of " + currency + " " + scale(payables30) + " are due within 30 days, exceeding available cash of " + currency + " " + scale(availableCash) + ".",
+                    "Supplier obligations of " + currency + " " + scale(payables30) + " are due within 30 days" + includingOverdue + ", exceeding available cash of " + currency + " " + scale(availableCash) + ".",
                     "Upcoming cash commitments exceed current cash reserves, requiring steady incoming revenue to avoid liquidity deficits.",
                     currency,
                     scaleAmount(gap30),
@@ -571,6 +607,32 @@ public class FinancialRiskAssessmentService {
                 categoryHighest,
                 insightCount == 0 ? "Upcoming payments within 7 and 30 days are comfortably covered by cash reserves." : null
         ));
+    }
+
+    private static BigDecimal overduePayables(DailyCashForecastResponse forecast) {
+        return forecast == null || forecast.summary() == null || forecast.summary().overduePayablesTotal() == null
+                ? BigDecimal.ZERO : new BigDecimal(forecast.summary().overduePayablesTotal());
+    }
+
+    private static List<RiskEvidenceReference> overduePayableEvidence(DailyCashForecastResponse forecast) {
+        if (forecast == null || forecast.dailyRows() == null) return List.of();
+        return forecast.dailyRows().stream()
+                .filter(row -> row.contributingItems() != null)
+                .flatMap(row -> row.contributingItems().stream())
+                .filter(item -> DailyCashForecastService.OVERDUE_BILL_SOURCE_TYPE.equals(item.sourceType()))
+                .sorted(Comparator.comparing(ForecastItemDetail::originalDate).thenComparing(ForecastItemDetail::sourceId))
+                .limit(5)
+                .map(item -> new RiskEvidenceReference(
+                        EvidenceType.FINANCIAL_OBLIGATION,
+                        item.sourceId(),
+                        "Overdue supplier bill: " + (item.referenceNumber() != null ? item.referenceNumber() : item.sourceId())
+                                + " (due " + item.originalDate() + ")",
+                        item.amount(),
+                        item.originalDate(),
+                        item.counterpartyName(),
+                        Map.of("referenceNumber", item.referenceNumber() != null ? item.referenceNumber() : "")
+                ))
+                .toList();
     }
 
     // =========================================================================

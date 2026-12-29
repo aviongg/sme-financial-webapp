@@ -49,17 +49,17 @@ const buildDailyRows = (days = 30) => {
       });
     }
 
-    if (i === 14) { // Day 14: Payable installment 25k
+    if (i === 0) { // Day 0: Overdue bill 25k, assumed paid on the evaluation date
       outflows += 25000;
       items.push({
-        sourceType: 'SUPPLIER_BILL_INSTALLMENT',
-        sourceId: 'bill-inst-1',
+        sourceType: 'OVERDUE_PAYABLE',
+        sourceId: 'bill-1',
         direction: 'PAYABLE',
         counterpartyName: 'Beta Supplies',
         referenceNumber: 'BILL-201',
-        description: 'Inventory bill installment #1',
+        description: 'Overdue since 2026-10-05, assumed paid on 2026-10-15',
         amount: '25000.00',
-        originalDate: dateStr,
+        originalDate: '2026-10-05',
         forecastDate: dateStr,
         isScenarioShifted: false,
       });
@@ -91,7 +91,7 @@ const buildDailyRows = (days = 30) => {
       expectedReceivableCollections: inflows.toFixed(2),
       expectedRecurringReceipts: '0.00',
       totalExpectedInflows: inflows.toFixed(2),
-      expectedPayableSettlements: (outflows === 35000 ? 25000 : (i === 14 ? 25000 : 0)).toFixed(2),
+      expectedPayableSettlements: (i === 0 ? 25000 : 0).toFixed(2),
       expectedRecurringExpenses: (i === 19 ? 10000 : 0).toFixed(2),
       totalExpectedOutflows: outflows.toFixed(2),
       netProjectedMovement: net.toFixed(2),
@@ -200,7 +200,7 @@ const server = http.createServer(async (req, res) => {
         horizonEndDate: rows[rows.length - 1].date,
         startingCash: '100000.00',
         endingProjectedCash: rows[rows.length - 1].projectedClosingCash,
-        minimumProjectedCash: '100000.00',
+        minimumProjectedCash: '75000.00',
         minimumCashDate: '2026-10-15',
         firstDeficitDate: null,
         maximumExpectedShortfall: '0.00',
@@ -208,7 +208,7 @@ const server = http.createServer(async (req, res) => {
         totalExpectedOutflows: '35000.00',
         netProjectedMovement: '5000.00',
         overdueReceivablesTotal: '0.00',
-        overduePayablesTotal: '0.00',
+        overduePayablesTotal: '25000.00',
         unpostedDraftsInflow: '0.00',
         unpostedDraftsOutflow: '0.00',
         unpostedDraftsCount: 0,
@@ -221,7 +221,14 @@ const server = http.createServer(async (req, res) => {
         hasOverdueReceivables: false,
         hasUnpostedDrafts: false,
         activeRecurringRulesCount: 1,
-        warnings: [],
+        warnings: [{
+          code: 'OVERDUE_PAYABLES_ASSUMED_PAID',
+          severity: 'WARNING',
+          title: 'Overdue Supplier Bills',
+          description: 'PKR 25000.00 in supplier bills is overdue. This forecast assumes they are paid on 2026-10-15.',
+          affectedDate: '2026-10-15',
+          amount: '25000.00',
+        }],
       },
       dailyRows: rows,
       disclaimer: 'Disclaimer: Forecasts are deterministic estimates derived from current payment schedules and active recurring rules.',
@@ -258,7 +265,7 @@ const server = http.createServer(async (req, res) => {
           horizonEndDate: '2026-11-13',
           startingCash: '100000.00',
           endingProjectedCash: '105000.00',
-          minimumProjectedCash: '100000.00',
+          minimumProjectedCash: '75000.00',
           minimumCashDate: '2026-10-15',
           firstDeficitDate: null,
           maximumExpectedShortfall: '0.00',
@@ -389,6 +396,11 @@ try {
   await page.getByText('None (Safe)').first().waitFor();
   mark('summary KPI cards render correct baseline values');
 
+  const overdueLabel = page.getByRole('alert').filter({ hasText: 'Overdue supplier bills' });
+  await overdueLabel.getByText('25,000.00 PKR').waitFor();
+  await overdueLabel.getByText(/this forecast treats overdue bills as paid on the date shown/).waitFor();
+  mark('overdue bills show their amount and the assumed payment date as a labelled assumption');
+
   // 3. Verify Chart Rendering
   const svg = page.locator('svg').first();
   await svg.waitFor();
@@ -415,7 +427,7 @@ try {
 
   // 6. Contributing Items Modal
   const recordButtons = page.getByRole('button', { name: /1 record/i });
-  await recordButtons.first().click();
+  await recordButtons.nth(1).click(); // the first record is the overdue bill on day 0
   await page.getByRole('dialog').waitFor();
   await page.getByText('Alpha Traders').waitFor();
   await page.getByText('INV-101').waitFor();
@@ -433,6 +445,7 @@ try {
   await page.getByRole('button', { name: 'اردو' }).click();
   await page.waitForFunction(() => document.documentElement.dir === 'rtl');
   await page.getByText('روزانہ کیش فلو اور نقدینگی کی پیشگوئی').first().waitFor();
+  await page.getByRole('alert').filter({ hasText: 'منصوبہ بندی کا مفروضہ' }).waitFor();
   await page.screenshot({ path: path.join(out, 'forecast-urdu.png'), fullPage: true });
   mark('Urdu language switch flips layout to RTL and updates localized text');
 

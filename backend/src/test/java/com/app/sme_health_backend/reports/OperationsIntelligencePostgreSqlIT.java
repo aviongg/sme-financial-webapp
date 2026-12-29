@@ -1,5 +1,15 @@
 package com.app.sme_health_backend.reports;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import java.math.BigDecimal;
+import com.app.sme_health_backend.obligation.dto.PaymentPlanRequest;
+import com.app.sme_health_backend.obligation.dto.PaymentPlanInstallmentRequest;
+import com.app.sme_health_backend.obligation.aging.ObligationDirection;
+import com.app.sme_health_backend.obligation.PaymentPlanService;
+import com.app.sme_health_backend.obligation.ObligationSourceType;
+import com.app.sme_health_backend.obligation.FinancialObligationRepository;
+import com.app.sme_health_backend.obligation.FinancialObligation;
+import com.app.sme_health_backend.identity.dto.BusinessAccessContext;
 import com.app.sme_health_backend.identity.model.MembershipRole;
 import com.app.sme_health_backend.testsupport.ProductApiTestBase;
 import org.junit.jupiter.api.Test;
@@ -20,6 +30,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @ActiveProfiles("dev")
 @AutoConfigureMockMvc
 class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
+
+    @Autowired private FinancialObligationRepository obligations;
+    @Autowired private PaymentPlanService paymentPlans;
 
     private static List<String> values(JsonNode array, String field) {
         List<String> out = new ArrayList<>();
@@ -100,5 +113,59 @@ class OperationsIntelligencePostgreSqlIT extends ProductApiTestBase {
         getJson(salesperson, "/api/operations/calendar", 403);
         Actor viewer = actor(owner.businessId(), MembershipRole.VIEWER);
         getJson(viewer, "/api/intelligence/actions");
+    }
+
+    private String overdueInActionCenter(Actor a) throws Exception {
+        for (JsonNode action : getJson(a, "/api/intelligence/actions").get("actions")) {
+            if ("OVERDUE_PAYABLES".equals(action.get("type").asText())) return action.get("amount").asText();
+        }
+        return null;
+    }
+
+    private String overdueInRisk(Actor a) throws Exception {
+        for (JsonNode insight : getJson(a, "/api/finance/risk/assessment").get("insights")) {
+            if ("R02_OVERDUE_PAYABLES".equals(insight.get("riskCode").asText())) return insight.get("affectedAmount").asText();
+        }
+        return null;
+    }
+
+    private String overdueInForecast(Actor a) throws Exception {
+        return getJson(a, "/api/finance/forecast/daily").get("summary").get("overduePayablesTotal").asText();
+    }
+
+    /** F1 acceptance: forecast, risk page and action center (and dashboard) report the same overdue amount. */
+    @Test
+    void forecastRiskAndActionCenterAgreeOnOverdueBills() throws Exception {
+        Actor owner = owner();
+        account(owner, "100000.00");
+        UUID supplier = counterparty(owner, "Beta Supplies", "SUPPLIER");
+        UUID userId = owner.fixture().user().getId();
+        obligations.saveAndFlush(new FinancialObligation(owner.businessId(), supplier, ObligationDirection.PAYABLE,
+                ObligationSourceType.SUPPLIER_BILL, "SRC-OD-1", "BILL-1", TODAY.minusDays(40), TODAY.minusDays(10),
+                new BigDecimal("50000.25"), "PKR", "Overdue", userId));
+        FinancialObligation second = obligations.saveAndFlush(new FinancialObligation(owner.businessId(), supplier, ObligationDirection.PAYABLE,
+                ObligationSourceType.SUPPLIER_BILL, "SRC-OD-2", "BILL-2", TODAY.minusDays(40), TODAY.minusDays(5),
+                new BigDecimal("8000.00"), "PKR", "Overdue, later rescheduled", userId));
+
+        assertOverdueEverywhere(owner, "58000.25");
+
+        paymentPlans.setPaymentPlan(new BusinessAccessContext(userId, owner.businessId(), MembershipRole.OWNER), key(), second.getId(),
+                new PaymentPlanRequest(List.of(new PaymentPlanInstallmentRequest(1, TODAY.plusDays(12).toString(), "8000.00", null))));
+        assertOverdueEverywhere(owner, "50000.25");
+
+        Actor viewer = actor(owner.businessId(), MembershipRole.VIEWER);
+        assertEquals("50000.25", overdueInActionCenter(viewer));
+
+        Actor other = owner();
+        assertEquals("0.00", overdueInForecast(other));
+        assertNull(overdueInRisk(other));
+        assertNull(overdueInActionCenter(other));
+    }
+
+    private void assertOverdueEverywhere(Actor a, String expected) throws Exception {
+        assertEquals(expected, overdueInForecast(a));
+        assertEquals(expected, overdueInRisk(a));
+        assertEquals(expected, overdueInActionCenter(a));
+        assertEquals(expected, getJson(a, "/api/intelligence/position").get("overduePayables").asText());
     }
 }

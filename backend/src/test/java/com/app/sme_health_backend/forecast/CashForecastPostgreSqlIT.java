@@ -527,4 +527,35 @@ class CashForecastPostgreSqlIT extends DisposablePostgres {
         builder.with(csrf());
         return builder;
     }
+
+    @Test
+    @DisplayName("Overdue bill leaves cash on the evaluation date, a payment plan moves it, and another business sees nothing")
+    void testOverdueBillAssumedPaidUntilRescheduledPostgreSQL() {
+        accountRepository.saveAndFlush(
+                new FinancialAccount(businessIdA, "HBL Main", AccountType.BANK, "PKR", 2, new BigDecimal("100000.00"), evalDate.minusDays(10)));
+        Counterparty supp = counterpartyRepository.saveAndFlush(
+                new Counterparty(businessIdA, "Beta Supplies", CounterpartyType.SUPPLIER, null, null, null, null, null));
+        FinancialObligation bill = obligationRepository.saveAndFlush(
+                new FinancialObligation(businessIdA, supp.getId(), ObligationDirection.PAYABLE, ObligationSourceType.SUPPLIER_BILL,
+                        "SRC-OVERDUE", "BILL-OVERDUE", evalDate.minusDays(40), evalDate.minusDays(10), new BigDecimal("60000.50"), "PKR", "Raw materials", userIdA));
+
+        DailyCashForecastResponse before = forecastService.getDailyCashForecast(contextA, "PKR", 30, evalDate.toString());
+        assertEquals("60000.50", before.summary().overduePayablesTotal());
+        assertEquals("39999.50", before.dailyRows().get(0).projectedClosingCash());
+
+        paymentPlanService.setPaymentPlan(contextA, "PLAN-" + UUID.randomUUID(), bill.getId(), new PaymentPlanRequest(List.of(
+                new PaymentPlanInstallmentRequest(1, evalDate.plusDays(12).toString(), "60000.50", "Agreed with supplier"))));
+
+        DailyCashForecastResponse after = forecastService.getDailyCashForecast(contextA, "PKR", 30, evalDate.toString());
+        assertEquals("0.00", after.summary().overduePayablesTotal());
+        assertEquals("100000.00", after.dailyRows().get(11).projectedClosingCash());
+        assertEquals("39999.50", after.dailyRows().get(12).projectedClosingCash());
+
+        UUID otherBusiness = businessService.createBusiness(
+                new CreateBusinessRequest("Forecast Test Business B", "retail", "en", null, false, null, null, null), userIdA).businessId();
+        DailyCashForecastResponse other = forecastService.getDailyCashForecast(
+                new BusinessAccessContext(userIdA, otherBusiness, MembershipRole.OWNER), "PKR", 30, evalDate.toString());
+        assertEquals("0.00", other.summary().overduePayablesTotal());
+        assertEquals("0.00", other.summary().totalExpectedOutflows());
+    }
 }

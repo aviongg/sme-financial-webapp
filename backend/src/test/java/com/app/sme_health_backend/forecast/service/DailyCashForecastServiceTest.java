@@ -497,4 +497,129 @@ class DailyCashForecastServiceTest {
                 forecastService.getDailyCashForecast(viewerContext, "PKR", 30, evalDate.toString())
         );
     }
+
+    /**
+     * Overdue bills fixture, evaluated on 1 Nov 2026 with 100,000.00 cash:
+     * A 60,000.50 due 10 Oct, 10,000.25 paid: 50,000.25 overdue.
+     * B 30,000.00 due 20 Oct, rescheduled to 15 Nov: not overdue.
+     * C 20,000.00 due 20 Dec, installments 8,000.00 on 25 Oct (missed) and 12,000.00 on 25 Nov: 8,000.00 overdue.
+     * D 5,000.00 due 1 Nov: due today, not overdue.
+     */
+    private void overdueBillsFixture() {
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createAccount(UUID.randomUUID(), "HBL Main", "PKR", new BigDecimal("100000.00"), evalDate)));
+        UUID suppId = UUID.randomUUID();
+        when(counterpartyRepository.findAllById(any())).thenReturn(List.of(createCounterparty(suppId, "Beta Supplies")));
+
+        FinancialObligation a = createObligation(UUID.randomUUID(), suppId, ObligationDirection.PAYABLE, new BigDecimal("60000.50"), LocalDate.of(2026, 10, 10), "BILL-A");
+        FinancialObligation b = createObligation(UUID.randomUUID(), suppId, ObligationDirection.PAYABLE, new BigDecimal("30000.00"), LocalDate.of(2026, 10, 20), "BILL-B");
+        FinancialObligation c = createObligation(UUID.randomUUID(), suppId, ObligationDirection.PAYABLE, new BigDecimal("20000.00"), LocalDate.of(2026, 12, 20), "BILL-C");
+        FinancialObligation d = createObligation(UUID.randomUUID(), suppId, ObligationDirection.PAYABLE, new BigDecimal("5000.00"), evalDate, "BILL-D");
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(a, b, c, d));
+
+        ObligationPaymentAllocation paid = new ObligationPaymentAllocation(
+                businessId, a.getId(), UUID.randomUUID(), new BigDecimal("10000.25"), evalDate.minusDays(5), userId);
+        paid.setStatus(AllocationStatus.EFFECTIVE);
+        when(allocationRepository.findByBusinessId(businessId)).thenReturn(List.of(paid));
+        when(scheduleRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createSchedule(UUID.randomUUID(), b.getId(), 1, LocalDate.of(2026, 11, 15), new BigDecimal("30000.00")),
+                createSchedule(UUID.randomUUID(), c.getId(), 1, LocalDate.of(2026, 10, 25), new BigDecimal("8000.00")),
+                createSchedule(UUID.randomUUID(), c.getId(), 2, LocalDate.of(2026, 11, 25), new BigDecimal("12000.00"))));
+    }
+
+    private static DailyForecastRow row(DailyCashForecastResponse res, LocalDate date) {
+        return res.dailyRows().stream().filter(r -> r.date().equals(date)).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("Overdue bills are assumed paid on the evaluation date, unless rescheduled, and the assumption is labelled")
+    void overdueBillsAreAssumedPaidImmediatelyUnlessRescheduled() {
+        overdueBillsFixture();
+
+        DailyCashForecastResponse res = forecastService.getDailyCashForecast(context, "PKR", 30, evalDate.toString());
+
+        assertEquals("1.1", res.contractVersion());
+        assertEquals("58000.25", res.summary().overduePayablesTotal());
+        assertEquals("63000.25", row(res, evalDate).totalExpectedOutflows());
+        assertEquals("36999.75", row(res, evalDate).projectedClosingCash());
+        assertEquals("6999.75", row(res, LocalDate.of(2026, 11, 15)).projectedClosingCash());
+        assertEquals("105000.25", res.summary().totalExpectedOutflows());
+        assertEquals("-5000.25", res.summary().endingProjectedCash());
+        assertEquals(LocalDate.of(2026, 11, 25), res.summary().firstDeficitDate());
+
+        List<ForecastItemDetail> overdue = row(res, evalDate).contributingItems().stream()
+                .filter(i -> "OVERDUE_PAYABLE".equals(i.sourceType())).toList();
+        assertEquals(Set.of("BILL-A", "BILL-C"), Set.of(overdue.get(0).referenceNumber(), overdue.get(1).referenceNumber()));
+        assertEquals(2, overdue.size());
+        ForecastItemDetail billA = overdue.stream().filter(i -> "BILL-A".equals(i.referenceNumber())).findFirst().orElseThrow();
+        assertEquals("50000.25", billA.amount());
+        assertEquals(LocalDate.of(2026, 10, 10), billA.originalDate());
+        assertEquals(evalDate, billA.forecastDate());
+        assertFalse(billA.isScenarioShifted());
+
+        ForecastLiquidityWarning label = res.completeness().warnings().stream()
+                .filter(w -> "OVERDUE_PAYABLES_ASSUMED_PAID".equals(w.code())).findFirst().orElseThrow();
+        assertEquals("58000.25", label.amount());
+        assertEquals(evalDate, label.affectedDate());
+        assertTrue(label.description().contains("assumes they are paid on 2026-11-01"), label.description());
+    }
+
+    @Test
+    @DisplayName("A supplier payment delay scenario moves the assumed payment date of overdue bills")
+    void paymentDelayScenarioMovesOverdueBills() {
+        overdueBillsFixture();
+
+        ForecastScenarioResponse res = forecastService.previewScenario(context, new ForecastScenarioRequest(
+                "PKR", 30, evalDate.toString(), 0, new BigDecimal("100.00"), 10, false, 1));
+
+        LocalDate shifted = LocalDate.of(2026, 11, 11);
+        assertEquals("0.00", row(res.scenario(), evalDate).totalExpectedOutflows());
+        assertEquals("63000.25", row(res.scenario(), shifted).totalExpectedOutflows());
+        assertTrue(row(res.scenario(), shifted).contributingItems().stream().allMatch(ForecastItemDetail::isScenarioShifted));
+        // C's last installment moves to 5 Dec, beyond the horizon that ends on 1 Dec.
+        assertEquals("6999.75", res.scenario().summary().endingProjectedCash());
+        assertEquals("58000.25", res.scenario().summary().overduePayablesTotal());
+        assertEquals("63000.25", row(res.baseline(), evalDate).totalExpectedOutflows());
+    }
+
+    @Test
+    @DisplayName("Overdue customer invoices stay out of the baseline, and no overdue bill means no overdue bill warning")
+    void overdueReceivablesAreStillExcluded() {
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createAccount(UUID.randomUUID(), "HBL Main", "PKR", new BigDecimal("100000.00"), evalDate)));
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(createObligation(UUID.randomUUID(), UUID.randomUUID(),
+                ObligationDirection.RECEIVABLE, new BigDecimal("40000.00"), evalDate.minusDays(1), "INV-OLD")));
+
+        DailyCashForecastResponse res = forecastService.getDailyCashForecast(context, "PKR", 30, evalDate.toString());
+
+        assertEquals("0.00", res.summary().overduePayablesTotal());
+        assertEquals("100000.00", res.summary().endingProjectedCash());
+        assertTrue(res.completeness().warnings().stream().noneMatch(w -> "OVERDUE_PAYABLES_ASSUMED_PAID".equals(w.code())));
+    }
+
+    @Test
+    @DisplayName("Matches the shared example contracts/fixtures/overdue-bills.json, version 1")
+    void matchesSharedOverdueBillsExample() {
+        LocalDate asOf = LocalDate.of(2026, 12, 1);
+        when(accountRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createAccount(UUID.randomUUID(), "HBL Main", "PKR", new BigDecimal("100000.00"), asOf)));
+        UUID cp = UUID.randomUUID();
+        FinancialObligation b3 = createObligation(UUID.randomUUID(), cp, ObligationDirection.PAYABLE, new BigDecimal("15000.00"), LocalDate.of(2026, 11, 10), "B3");
+        when(obligationRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createObligation(UUID.randomUUID(), cp, ObligationDirection.PAYABLE, new BigDecimal("40000.00"), LocalDate.of(2026, 11, 21), "B1"),
+                createObligation(UUID.randomUUID(), cp, ObligationDirection.PAYABLE, new BigDecimal("25000.00"), LocalDate.of(2026, 12, 6), "B2"),
+                b3,
+                createObligation(UUID.randomUUID(), cp, ObligationDirection.RECEIVABLE, new BigDecimal("30000.00"), LocalDate.of(2026, 12, 4), "R1"),
+                createObligation(UUID.randomUUID(), cp, ObligationDirection.RECEIVABLE, new BigDecimal("20000.00"), LocalDate.of(2026, 11, 15), "R2")));
+        when(scheduleRepository.findByBusinessId(businessId)).thenReturn(List.of(
+                createSchedule(UUID.randomUUID(), b3.getId(), 1, LocalDate.of(2026, 12, 8), new BigDecimal("15000.00"))));
+
+        DailyCashForecastResponse res = forecastService.getDailyCashForecast(context, "PKR", 7, asOf.toString());
+
+        assertEquals("40000.00", res.summary().overduePayablesTotal());
+        assertEquals("20000.00", res.summary().overdueReceivablesTotal());
+        assertEquals(List.of("60000.00", "60000.00", "60000.00", "90000.00", "90000.00", "65000.00", "65000.00", "50000.00"),
+                res.dailyRows().stream().map(DailyForecastRow::projectedClosingCash).toList());
+        assertTrue(res.completeness().warnings().stream().anyMatch(w -> "OVERDUE_PAYABLES_ASSUMED_PAID".equals(w.code())));
+    }
 }

@@ -30,6 +30,7 @@ export function ForecastWarningsList({
       {/* Active liquidity warnings */}
       {warnings.map((w, idx) => {
         const isCritical = w.severity === 'CRITICAL';
+        const isOverdueBills = w.code === 'OVERDUE_PAYABLES_ASSUMED_PAID';
         return (
           <div
             key={`${w.code}-${idx}`}
@@ -45,14 +46,14 @@ export function ForecastWarningsList({
             </span>
             <div className="flex-1 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{w.title}</span>
+                <span className="font-semibold">{isOverdueBills ? copy.overdueBillsTitle : w.title}</span>
                 {w.amount && (
                   <span className="font-bold font-mono">
                     {formatPkr(w.amount)} {currency}
                   </span>
                 )}
               </div>
-              <p className="text-xs opacity-90">{w.description}</p>
+              <p className="text-xs opacity-90">{isOverdueBills ? copy.overdueBillsAssumption : w.description}</p>
               {w.affectedDate && (
                 <p className="text-[11px] opacity-75">
                   {copy.tableDate}: <span className="font-medium font-mono">{w.affectedDate}</span>

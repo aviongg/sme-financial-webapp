@@ -1,5 +1,6 @@
 package com.app.sme_health_backend.intelligence;
 
+import com.app.sme_health_backend.forecast.service.DailyCashForecastService;
 import com.app.sme_health_backend.identity.dto.BusinessAccessContext;
 import com.app.sme_health_backend.inventory.ledger.InventoryReadService;
 import com.app.sme_health_backend.productsupport.Money;
@@ -45,10 +46,12 @@ public class FinancialIntelligenceService {
     private final InventoryReadService inventory;
     private final ProjectProfitabilityService projects;
     private final FinancialRiskAssessmentService risk;
+    private final DailyCashForecastService forecast;
 
     public FinancialIntelligenceService(JdbcTemplate jdbc, ProfitAndLossService pnl, PlanningService planning,
                                         BreakEvenService breakEven, CashReadService cash, InventoryReadService inventory,
-                                        ProjectProfitabilityService projects, FinancialRiskAssessmentService risk) {
+                                        ProjectProfitabilityService projects, FinancialRiskAssessmentService risk,
+                                        DailyCashForecastService forecast) {
         this.jdbc = jdbc;
         this.pnl = pnl;
         this.planning = planning;
@@ -57,6 +60,7 @@ public class FinancialIntelligenceService {
         this.inventory = inventory;
         this.projects = projects;
         this.risk = risk;
+        this.forecast = forecast;
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +140,7 @@ public class FinancialIntelligenceService {
         position.put("receivablesOutstanding", Money.str(cash.outstanding(b, "RECEIVABLE")));
         position.put("payablesOutstanding", Money.str(cash.outstanding(b, "PAYABLE")));
         position.put("overdueReceivables", Money.str(cash.overdue(b, "RECEIVABLE", today)));
-        position.put("overduePayables", Money.str(cash.overdue(b, "PAYABLE", today)));
+        position.put("overduePayables", Money.str(overduePayables(ctx, today)));
         position.put("inventoryValue", Money.str(inventory.register(b).totalValue()));
         body.put("position", position);
         body.put("completeness", s.unclassifiedExpenses().signum() == 0 && s.unclassifiedRevenue().signum() == 0 ? "COMPLETE" : "PARTIAL_UNCLASSIFIED");
@@ -154,7 +158,7 @@ public class FinancialIntelligenceService {
         body.put("receivablesOutstanding", Money.str(cash.outstanding(b, "RECEIVABLE")));
         body.put("payablesOutstanding", Money.str(cash.outstanding(b, "PAYABLE")));
         body.put("overdueReceivables", Money.str(cash.overdue(b, "RECEIVABLE", today)));
-        body.put("overduePayables", Money.str(cash.overdue(b, "PAYABLE", today)));
+        body.put("overduePayables", Money.str(overduePayables(ctx, today)));
         InventoryReadService.Register register = inventory.register(b);
         body.put("inventoryValue", Money.str(register.totalValue()));
         body.put("itemsBelowReorder", register.itemsBelowReorder());
@@ -175,6 +179,11 @@ public class FinancialIntelligenceService {
         Integer estimates = jdbc.queryForObject("SELECT count(*) FROM estimates WHERE business_id = ? AND status = 'ACTIVE'", Integer.class, b);
         body.put("activeEstimates", estimates == null ? 0 : estimates);
         return body;
+    }
+
+    /** The forecast owns this figure, so the dashboard and action center match the forecast and risk pages. */
+    private BigDecimal overduePayables(BusinessAccessContext ctx, LocalDate today) {
+        return new BigDecimal(forecast.getDailyCashForecast(ctx, "PKR", 1, today.toString()).summary().overduePayablesTotal());
     }
 
     /** Unified action center: one ranked list, every action carries its reason and evidence. */
@@ -208,7 +217,7 @@ public class FinancialIntelligenceService {
         if (overdueAr.signum() > 0) actions.add(action("AR:OVERDUE", "OVERDUE_RECEIVABLES", "HIGH", "Collect overdue receivables",
                 "Customers owe overdue amounts past their due dates.", Money.str(overdueAr), List.of(evidence("OBLIGATIONS", null, "RECEIVABLE overdue")),
                 "/records/receivables", null));
-        BigDecimal overdueAp = cash.overdue(b, "PAYABLE", today);
+        BigDecimal overdueAp = overduePayables(ctx, today);
         if (overdueAp.signum() > 0) actions.add(action("AP:OVERDUE", "OVERDUE_PAYABLES", "HIGH", "Pay or reschedule overdue bills",
                 "Supplier obligations are past due.", Money.str(overdueAp), List.of(evidence("OBLIGATIONS", null, "PAYABLE overdue")),
                 "/records/payables", null));
