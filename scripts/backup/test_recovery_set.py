@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backup import recovery_set as r
-from backup.catalog import load_manifest
+from backup.catalog import load_effective_manifest
 from backup.crypto_age import generate_keypair, encrypt_bytes, decrypt_bytes
 
 
@@ -32,7 +32,7 @@ class PairedTests(unittest.TestCase):
             path = directory / 'fixture.age'
             path.write_bytes(encrypt_bytes(b'Synthetic artifact', recipient))
             return {'artifact_path': str(path)}
-        with patch.object(r, 'execute_sql_query', return_value=json.dumps(load_manifest()['catalog'])), \
+        with patch.object(r, 'execute_sql_query', return_value=json.dumps(load_effective_manifest()['catalog'])), \
              patch.object(r, 'fingerprints', return_value=self.data), \
              patch.object(r, 'verify_metadata', return_value=1), \
              patch.object(r, 'run_backup', side_effect=artifact), \
@@ -127,7 +127,7 @@ class PairedTests(unittest.TestCase):
         with self.assertRaises(r.RestoreError): self.restore(path)
 
     def test_interrupted_capture_removes_only_its_own_new_set(self):
-        with patch.object(r, 'execute_sql_query', return_value=json.dumps(load_manifest()['catalog'])), \
+        with patch.object(r, 'execute_sql_query', return_value=json.dumps(load_effective_manifest()['catalog'])), \
              patch.object(r, 'fingerprints', side_effect=[self.data, {}]), \
              patch.object(r, 'verify_metadata', return_value=0), \
              patch.object(r, 'run_backup', side_effect=RuntimeError('synthetic interrupted capture')):

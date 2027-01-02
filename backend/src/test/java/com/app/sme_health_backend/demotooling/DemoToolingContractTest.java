@@ -105,7 +105,7 @@ class DemoToolingContractTest {
     }
 
     static void validate(Path dir) throws Throwable {
-        invoke("validateMigrationDirectory", new Class<?>[] {Path.class, int.class}, dir, 52);
+        invoke("validateMigrationDirectory", new Class<?>[] {Path.class, int.class}, dir, 53);
     }
 
     // ---------------------------------------------------------------------------------------------- accounts
@@ -172,14 +172,14 @@ class DemoToolingContractTest {
         assertFalse(Pattern.compile("[A-Za-z]:[/\\\\]+Users[/\\\\]").matcher(source).find(), "No developer-machine path");
         assertTrue(source.contains(".cleanDisabled(true)"));
         assertTrue(source.contains("\"jdbc:postgresql://127.0.0.1:5433/finsight_demo\""), "Demo database only");
-        assertTrue(source.contains("EXPECTED_VERSION = 52"));
+        assertTrue(source.contains("EXPECTED_VERSION = 53"));
         assertTrue(source.contains("validateMigrationDirectory(migrations, EXPECTED_VERSION)"));
     }
 
     @Test
     void migratorHonoursAnExplicitLocationAndRefusesWrongOrPartialOnes(@TempDir Path tmp) throws Throwable {
         Path dir = Files.createDirectory(tmp.resolve("migration"));
-        for (int v = 1; v <= 52; v++) Files.writeString(dir.resolve("V" + v + "__synthetic_" + v + ".sql"), "SELECT 1;");
+        for (int v = 1; v <= 53; v++) Files.writeString(dir.resolve("V" + v + "__synthetic_" + v + ".sql"), "SELECT 1;");
         Files.writeString(dir.resolve("README.txt"), "non-SQL files are ignored by Flyway");
         assertEquals(dir.toAbsolutePath().normalize(), resolve(dir.toString(), repo), "Explicit override wins");
         validate(dir);
@@ -192,7 +192,7 @@ class DemoToolingContractTest {
         Files.move(tmp.resolve("V7__synthetic_7.sql"), dir.resolve("V7__synthetic_7.sql"));
         validate(dir);
 
-        for (String stray : List.of("V53__future.sql", "V3__duplicate.sql", "R__repeatable.sql", "V8_bad_name.sql")) {
+        for (String stray : List.of("V54__future.sql", "V3__duplicate.sql", "R__repeatable.sql", "V8_bad_name.sql")) {
             Path file = Files.writeString(dir.resolve(stray), "SELECT 1;");
             assertThrows(IllegalStateException.class, () -> validate(dir), stray);
             Files.delete(file);

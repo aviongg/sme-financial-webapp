@@ -1,0 +1,87 @@
+{
+  "format": "finsight-v53-catalog-delta-1",
+  "base_format": "finsight-v52-recovery-catalog-1",
+  "description": "Explicit V53 (S1) schema, trigger, function, and privilege delta over frozen V52 recovery catalog.",
+  "migration_sha256": {
+    "V53__protect_posted_cash_records.sql": "4f2d7bc99da735cc1d73af2e5dfb223d7e570a40e3ffc833d39b6bef3d86693a"
+  },
+  "added_functions": {
+    "enforce_posted_cash_immutability()": {
+      "owner": "finsight_migrator",
+      "security_definer": false,
+      "return_type": "trigger",
+      "configuration": [],
+      "body_sha256": "91160e433a05f928defca9b0481e1a9571b9c32ad774a0f470db2bf21144eb59"
+    }
+  },
+  "table_deltas": {
+    "financial_transactions": {
+      "grants": {
+        "finsight_app": [
+          "SELECT",
+          "INSERT"
+        ],
+        "finsight_migrator": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "finsight_backup": [
+          "SELECT"
+        ]
+      },
+      "required_update_columns": {
+        "finsight_app": [
+          "id"
+        ]
+      },
+      "added_triggers": {
+        "trg_financial_transactions_append_only": {
+          "enabled": "O",
+          "definition": "CREATE TRIGGER trg_financial_transactions_append_only BEFORE DELETE OR UPDATE ON public.financial_transactions FOR EACH ROW EXECUTE FUNCTION enforce_posted_cash_immutability()"
+        },
+        "trg_financial_transactions_no_truncate": {
+          "enabled": "O",
+          "definition": "CREATE TRIGGER trg_financial_transactions_no_truncate BEFORE TRUNCATE ON public.financial_transactions FOR EACH STATEMENT EXECUTE FUNCTION enforce_posted_cash_immutability()"
+        }
+      }
+    },
+    "account_movements": {
+      "grants": {
+        "finsight_app": [
+          "SELECT",
+          "INSERT"
+        ],
+        "finsight_migrator": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "finsight_backup": [
+          "SELECT"
+        ]
+      },
+      "required_update_columns": {
+        "finsight_app": []
+      },
+      "added_triggers": {
+        "trg_account_movements_append_only": {
+          "enabled": "O",
+          "definition": "CREATE TRIGGER trg_account_movements_append_only BEFORE DELETE OR UPDATE ON public.account_movements FOR EACH ROW EXECUTE FUNCTION enforce_posted_cash_immutability()"
+        },
+        "trg_account_movements_no_truncate": {
+          "enabled": "O",
+          "definition": "CREATE TRIGGER trg_account_movements_no_truncate BEFORE TRUNCATE ON public.account_movements FOR EACH STATEMENT EXECUTE FUNCTION enforce_posted_cash_immutability()"
+        }
+      }
+    }
+  }
+}

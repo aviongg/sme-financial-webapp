@@ -21,11 +21,11 @@ from typing import Dict, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backup.crypto_age import decrypt_stream, decrypt_bytes, parse_identity
 from backup.keyring_validation import validate_keyring
-from backup.catalog import CATALOG_SQL, load_manifest, compare_catalog, migration_digest
+from backup.catalog import CATALOG_SQL, load_effective_manifest, compare_catalog, migration_digest
 
 IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]{0,62}\Z")
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend/src/main/resources/db/migration"
-V52 = load_manifest()
+V52 = load_effective_manifest()
 REQUIRED_TABLES = frozenset(V52['catalog']['tables'])
 REQUIRED_TRIGGERS = frozenset((table, trigger) for table, obj in V52['catalog']['tables'].items()
                               for trigger in obj['triggers'])

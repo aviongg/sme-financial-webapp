@@ -98,17 +98,7 @@ class FinancialTransactionPostgreSqlIT extends DisposablePostgres {
         contextB = new BusinessAccessContext(userB, businessB, MembershipRole.OWNER);
     }
 
-    @AfterEach
-    void tearDown() {
-        jdbcTemplate.update("DELETE FROM account_movements WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_transactions WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_idempotency_records WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_accounts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_memberships WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_profiles WHERE user_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM businesses WHERE id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM app_users WHERE id IN (?, ?)", userA, userB);
-    }
+    // V53: posted cash records are append-only; tests isolate per-UUID business in DisposablePostgres.
 
     @Test
     @DisplayName("IT-TX-01: Posting DIRECT_SALE_RECEIPT persists transaction, movement, and audit event, and updates account read balance")

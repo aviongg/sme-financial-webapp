@@ -9,7 +9,7 @@
       * refuses if anything already listens on 8080 or 3000 (an existing process is never reused or stopped);
       * requires the init-created demo container, identified by the full container ID, creation time, init instance
         label, Compose project/service/working directory and data volume recorded in this checkout's
-        .demo-runtime/environment.json (never by its name alone), then verifies its disposable marker, Flyway version 52
+        .demo-runtime/environment.json (never by its name alone), then verifies its disposable marker, Flyway version 53
         and its loopback-only port; every Docker command addresses the verified container ID;
       * packages the Next standalone server with its .next/static and public assets;
       * starts the backend (demo database, demo document store, live AI/WhatsApp/OCR/SMTP off) and the frontend;
@@ -52,7 +52,7 @@ $EnvironmentFile = Join-Path $RuntimeDir 'environment.json'
 $DocumentsDir = Join-Path $RuntimeDir 'documents'
 $BackendUrl = 'http://127.0.0.1:8080'
 $FrontendUrl = 'http://127.0.0.1:3000'
-$ExpectedSchemaVersion = '52'
+$ExpectedSchemaVersion = '53'
 
 function Stop-Refused([int]$Code, [string]$Message) {
     [Console]::Error.WriteLine("REFUSED: $Message")

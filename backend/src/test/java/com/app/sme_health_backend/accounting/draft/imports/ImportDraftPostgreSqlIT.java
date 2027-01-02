@@ -124,20 +124,7 @@ class ImportDraftPostgreSqlIT extends DisposablePostgres {
         contextB = new BusinessAccessContext(userB, businessB, MembershipRole.OWNER);
     }
 
-    @AfterEach
-    void tearDown() {
-        jdbcTemplate.update("DELETE FROM import_batch_rows WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM import_batches WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM record_drafts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM account_movements WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_transactions WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_idempotency_records WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_accounts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_memberships WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_profiles WHERE user_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM businesses WHERE id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM app_users WHERE id IN (?, ?)", userA, userB);
-    }
+    // V53: imported drafts that record posted cash rows cannot be torn down via DELETE; tests isolate per-UUID business.
 
     private FinancialAccount createTestAccount(UUID businessId, String name, AccountType type, BigDecimal balance) {
         FinancialAccount account = new FinancialAccount(

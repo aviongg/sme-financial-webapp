@@ -9,7 +9,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
-from backup.catalog import load_manifest, migration_digest
+from backup.catalog import load_manifest, load_v53_delta, apply_v53_delta, migration_digest
 
 PRIVILEGES={'SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'}
 
@@ -42,35 +42,41 @@ def declared_grants(tables):
 
 
 def review():
-    manifest=load_manifest()
+    frozen_manifest=load_manifest()
+    delta=load_v53_delta()
+    manifest=apply_v53_delta(frozen_manifest)
     migrations=ROOT/'backend/src/main/resources/db/migration'
-    assert manifest['migration_sha256']==migration_digest(migrations),'Frozen migration sources differ'
+    actual_digest=migration_digest(migrations)
+    for name,digest in frozen_manifest['migration_sha256'].items():
+        assert actual_digest.get(name)==digest,f'Frozen V1-V52 migration modified or missing: {name}'
+    assert manifest['migration_sha256']==actual_digest,'Unexpected or modified migration sources versus frozen V52 + V53 delta'
     catalog=manifest['catalog']
     expected,sources=declared_grants(catalog['tables'])
     findings=[]
-    lines=['# V52 production grant acceptance inventory','',
-           '84 tables are checked against explicit V1–V52 GRANT/REVOKE statements plus the existing '
-           'bootstrap default runtime DML and backup SELECT. This documents current migration behavior, '
-           'not a new accounting policy. Migrator owns the schema/domain objects. Backup has no mutation/DDL privileges. '
-           'Trigger guards are verified separately; an ACL permitting UPDATE does not override an append-only trigger.', '',
+    lines=['# V53 production grant acceptance inventory (S1 posted cash protection)','',
+           '84 tables are checked against frozen V1–V52 grants + explicit V53 (`S1`) protection on '
+           '`financial_transactions` and `account_movements` (`v52.json` remains frozen and untouched). '
+           'Migrator owns the schema/domain objects. Backup has no mutation/DDL privileges. '
+           'Trigger guards and column-level `UPDATE (id)` row-locking ACL on `financial_transactions` are verified separately.', '',
            '| Table | Source migration | Runtime ACL | Backup ACL | Trigger count |','|---|---|---|---|---|']
     for name,table in sorted(catalog['tables'].items()):
         for role in ('finsight_app','finsight_backup','finsight_migrator'):
             if set(table['grants'][role]) != expected[name][role]:findings.append((name,role))
         if set(table['public_grants'])!=expected[name]['PUBLIC']:findings.append((name,'PUBLIC'))
         lines.append(f"| {name} | {sources.get(name,'UNREVIEWED')} | {', '.join(table['grants']['finsight_app']) or 'none'} | {', '.join(table['grants']['finsight_backup'])} | {len(table['triggers'])} |")
-    lines += ['', '**Owner decision retained:** V49 `estimate_commercial_links` inherits direct DELETE from '
+    lines += ['', '**S1 note:** `financial_transactions` retains only column-level `UPDATE (id)` for `finsight_app` '
+              'so PostgreSQL `SELECT ... FOR UPDATE` row locking remains functional; all financial, date, account, '
+              'business, and reversal columns have zero `UPDATE` privilege and `enforce_posted_cash_immutability()` '
+              'blocks every row UPDATE, DELETE, and statement TRUNCATE.', '',
+              '**Owner decision retained:** V49 `estimate_commercial_links` inherits direct DELETE from '
               'the default runtime DML grants: its explicit REVOKE removes UPDATE/TRUNCATE, not DELETE. '
-              'V49 documents draft-deletion cascading, but does not explicitly settle direct lineage deletion. '
-              'No SQL is changed; Claude/product owner should confirm the intended direct-DELETE contract '
-              'before any V53+ proposal. The acceptance inventory records the actual declared grants rather '
-              'than silently inventing a stronger policy.', '',
-              'Fresh disposable catalog agrees with the explicit migration/default ACL model: '+str(not findings)+'. '
+              'V49 documents draft-deletion cascading, but does not explicitly settle direct lineage deletion.', '',
+              'Fresh disposable catalog agrees with frozen V52 + explicit V53 migration/default ACL model: '+str(not findings)+'. '
               'Production PostgreSQL 17/TLS and actual operator provisioning remain separate acceptance gates.']
     if findings:raise AssertionError('Observed grant defects versus migration contract: '+str(findings))
-    output=ROOT/'docs/release/V52_GRANT_INVENTORY.md'
+    output=ROOT/'docs/release/V53_GRANT_INVENTORY.md'
     output.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    print('Reviewed all',len(catalog['tables']),'table ACLs against frozen migration statements; no ACL mismatch')
+    print('Reviewed all',len(catalog['tables']),'table ACLs against frozen V52 + V53 delta; no ACL mismatch')
 
 
 if __name__=='__main__': review()

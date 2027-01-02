@@ -11,7 +11,7 @@
         directory, data volume) and from then on addresses it only by its full container ID;
       * proves the new database has no tables and marks it with a unique disposable-demo marker (superuser-only
         database comment);
-      * creates the restricted roles, migrates V1-V52 as finsight_migrator and verifies Flyway version 52;
+      * creates the restricted roles, migrates V1-V53 as finsight_migrator and verifies Flyway version 53;
       * runs scripts/DemoScenarioSeeder.java, which independently refuses unless the marker is present and every
         application table is empty.
       * records the container identity (ID, creation time, instance, Compose working directory, volume, checkout) in
@@ -42,7 +42,7 @@ $DbVolume = "${ComposeProject}_finsight_demo_pgdata"
 $RuntimeDir = Join-Path $ProjectRoot '.demo-runtime'
 $DocumentsDir = Join-Path $RuntimeDir 'documents'
 $EnvironmentFile = Join-Path $RuntimeDir 'environment.json'
-$ExpectedSchemaVersion = '52'
+$ExpectedSchemaVersion = '53'
 
 function Stop-Refused([int]$Code, [string]$Message) {
     [Console]::Error.WriteLine("REFUSED: $Message")
