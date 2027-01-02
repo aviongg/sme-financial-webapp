@@ -21,11 +21,11 @@ from typing import Dict, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backup.crypto_age import decrypt_stream, decrypt_bytes, parse_identity
 from backup.keyring_validation import validate_keyring
-from backup.catalog import CATALOG_SQL, load_manifest, compare_catalog, migration_digest
+from backup.catalog import CATALOG_SQL, load_effective_manifest, compare_catalog, migration_digest
 
 IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]{0,62}\Z")
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend/src/main/resources/db/migration"
-V52 = load_manifest()
+V52 = load_effective_manifest()
 REQUIRED_TABLES = frozenset(V52['catalog']['tables'])
 REQUIRED_TRIGGERS = frozenset((table, trigger) for table, obj in V52['catalog']['tables'].items()
                               for trigger in obj['triggers'])
@@ -122,7 +122,7 @@ def execute_sql_query(container: Optional[str], host: str, port: int, dbname: st
 
 def expected_migrations():
     if migration_digest(MIGRATIONS) != V52['migration_sha256']:
-        raise RestoreError('V1–V52 sources differ from the frozen reviewed recovery inventory')
+        raise RestoreError('V1–V53 migration sources differ from the reviewed recovery inventory (frozen V52 + V53 delta)')
     expected = []
     for migration in MIGRATIONS.glob("V*__*.sql"):
         version = migration.name.split("__", 1)[0][1:].replace("_", ".")
@@ -170,7 +170,7 @@ def validate_staging(query):
         'enabled_mfa', (SELECT count(*) FROM public.user_mfa WHERE status = 'ENABLED'));"""))
     problems = compare_catalog(json.loads(query(CATALOG_SQL)), ignore_owners=True)
     if problems:
-        raise RestoreError("Restored V52 catalog/grants differ: " + ', '.join(problems))
+        raise RestoreError("Restored V53 catalog/grants differ: " + ', '.join(problems))
     return {"verified_table_count": len(REQUIRED_TABLES), "verified_trigger_count": len(REQUIRED_TRIGGERS),
             "flyway_migrations_applied": len(expected), "latest_flyway_version": expected[-1]["version"],
             "domain_records": domain, "purged_records": counts,
@@ -293,6 +293,7 @@ def run_restore(backup_file: Path, identity: str, target_dbname: Optional[str] =
         if process.returncode:
             raise RestoreError("Decrypted SQL could not be completely restored")
         execute(staging, """BEGIN;
+            CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
             DELETE FROM public.spring_session_attributes;
             DELETE FROM public.spring_session;
             DELETE FROM public.password_reset_tokens;
@@ -311,7 +312,7 @@ def run_restore(backup_file: Path, identity: str, target_dbname: Optional[str] =
             ownership.append(f'ALTER FUNCTION public.{signature} OWNER TO finsight_migrator;')
         execute(staging, 'BEGIN; ' + ' '.join(ownership) + ' COMMIT;')
         if compare_catalog(json.loads(query(CATALOG_SQL))):
-            raise RestoreError('Restored V52 ownership/grants differ from inventory')
+            raise RestoreError('Restored V53 ownership/grants differ from inventory')
         keyring = verify_keyring(keyring_file, identity, query) if keyring_file is not None else None
         return {"status": "VERIFIED_DATABASE_ONLY", "staging_database": staging,
                 "target_database": staging, "live_cutover_performed": False,

@@ -105,17 +105,7 @@ class FinancialAccountPostgreSqlIT extends DisposablePostgres {
         ).businessId();
     }
 
-    @AfterEach
-    void tearDown() {
-        jdbcTemplate.update("DELETE FROM account_movements WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_transactions WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_idempotency_records WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_accounts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_memberships WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_profiles WHERE user_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM businesses WHERE id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM app_users WHERE id IN (?, ?)", userA, userB);
-    }
+    // V53: posted cash records and their referencing accounts/businesses are append-only and isolated per UUID business.
 
     @Test
     @DisplayName("V18 schema persists and reads financial account with correct metadata and masking")

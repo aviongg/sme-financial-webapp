@@ -26,7 +26,7 @@ public class FlywayMigratorDemo {
     static final String DEMO_URL = "jdbc:postgresql://127.0.0.1:5433/finsight_demo";
     static final String DEMO_MIGRATOR_USER = "finsight_migrator";
     static final String DEMO_MIGRATOR_PASSWORD = "DemoDbPassword2026!";
-    static final int EXPECTED_VERSION = 52;
+    static final int EXPECTED_VERSION = 53;
     static final String MIGRATIONS_DIR_ENV = "FINSIGHT_MIGRATIONS_DIR";
     static final String MIGRATIONS_DIR_PROPERTY = "finsight.migrations.dir";
     static final Path REPOSITORY_MIGRATIONS = Path.of("backend", "src", "main", "resources", "db", "migration");

@@ -79,7 +79,7 @@ class DemoContainerOwnershipTest {
             state.put("execCount", 0);
             state.put("swapAfterExec", 0);
             state.put("swapToId", OTHER_ID);
-            state.put("psql", new LinkedHashMap<>(Map.of("tables", "0", "marker", MARKER, "version", "52", "tagged", "1")));
+            state.put("psql", new LinkedHashMap<>(Map.of("tables", "0", "marker", MARKER, "version", "53", "tagged", "1")));
         }
 
         Map<String, Object> container(String id, String name, String instance, boolean running) {
@@ -100,7 +100,7 @@ class DemoContainerOwnershipTest {
             e.put("provenance", "init-demo.ps1"); e.put("marker", MARKER); e.put("instance", instance);
             e.put("composeProject", "finsight-demo"); e.put("container", NAME); e.put("containerId", OWN_ID);
             e.put("containerCreated", CREATED); e.put("composeWorkingDir", root.toString()); e.put("volume", VOLUME);
-            e.put("projectRoot", root.toString()); e.put("schemaVersion", "52"); e.put("createdAt", "2026-11-16T10:00:02Z");
+            e.put("projectRoot", root.toString()); e.put("schemaVersion", "53"); e.put("createdAt", "2026-11-16T10:00:02Z");
             return e;
         }
 

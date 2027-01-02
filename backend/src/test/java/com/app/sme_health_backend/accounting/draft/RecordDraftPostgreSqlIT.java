@@ -97,18 +97,7 @@ class RecordDraftPostgreSqlIT extends DisposablePostgres {
         contextB = new BusinessAccessContext(userB, businessB, MembershipRole.OWNER);
     }
 
-    @AfterEach
-    void tearDown() {
-        jdbcTemplate.update("DELETE FROM record_drafts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM account_movements WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_transactions WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_idempotency_records WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM financial_accounts WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_memberships WHERE business_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM business_profiles WHERE user_id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM businesses WHERE id IN (?, ?)", businessA, businessB);
-        jdbcTemplate.update("DELETE FROM app_users WHERE id IN (?, ?)", userA, userB);
-    }
+    // V53: confirmed drafts link to append-only posted cash records; tests isolate per-UUID business in DisposablePostgres.
 
     private FinancialAccount createTestAccount(UUID businessId, String name, AccountType type, BigDecimal balance) {
         FinancialAccount account = new FinancialAccount(
