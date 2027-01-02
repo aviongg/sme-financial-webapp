@@ -289,6 +289,8 @@ class RestoreTests(unittest.TestCase):
         self.assertIn("staging", self.server.databases)
         self.assertEqual(self.server.original, self.server.databases["live"])
         self.assertNotIn("ephemeral-fixture-password", self.popen.call_args.args[0])
+        self.assertTrue(any(db == "staging" and "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public" in sql
+                            for db, sql in self.server.mutations))
         self.assertIn("--single-transaction", self.popen.call_args.args[0])
         self.assertEqual(["--single-transaction", "-f", "-"], self.popen.call_args.args[0][-3:])
 
@@ -359,13 +361,22 @@ class RestoreTests(unittest.TestCase):
                 with self.assertRaises(restore.RestoreError): restore.validate_staging(query)
                 self.server.triggers.append(trigger)
 
-    def test_v52_wrong_constraints_indexes_grants_and_function_body_fail(self):
+    def test_v53_wrong_constraints_indexes_grants_and_function_body_fail(self):
         original = copy.deepcopy(self.server.catalog)
         mutations = [
             lambda c: c['tables']['inventory_items']['indexes'].clear(),
             lambda c: c['tables']['financial_obligations']['constraints'].clear(),
             lambda c: c['tables']['monthly_projection_state']['grants']['finsight_backup'].append('DELETE'),
             lambda c: c['functions']['mark_monthly_projection_dirty()'].update(body_sha256='0'*64),
+            lambda c: c['column_update_grants']['financial_transactions']['finsight_app'].clear(),
+            lambda c: c['column_update_grants']['financial_transactions']['finsight_app'].append('amount'),
+            lambda c: c['column_update_grants']['financial_transactions']['finsight_app'].append('business_id'),
+            lambda c: c['column_update_grants']['account_movements']['finsight_app'].append('amount'),
+            lambda c: c['column_update_grants']['financial_transactions']['PUBLIC'].append('amount'),
+            lambda c: c['unexpected_table_grants'].update({'financial_transactions': ['rogue_role:UPDATE']}),
+            lambda c: c.pop('column_update_grants'),
+            lambda c: c['tables']['financial_transactions']['triggers']['trg_financial_transactions_append_only'].update(enabled='D'),
+            lambda c: c['tables']['account_movements']['triggers'].pop('trg_account_movements_append_only'),
         ]
         for mutate in mutations:
             with self.subTest(mutate=mutate):
@@ -374,6 +385,19 @@ class RestoreTests(unittest.TestCase):
                 self.process = FakeProcess()
                 self.popen.return_value = self.process
                 self.fails_closed(restore.RestoreError)
+
+    def test_historical_v52_manifest_compatible_when_selected_but_refused_by_v53_restore(self):
+        from backup.catalog import compare_catalog, load_manifest
+        v52_manifest = load_manifest()
+        v52_catalog = copy.deepcopy(v52_manifest['catalog'])
+        # Historical V52 comparison explicitly using frozen v52.json passes without V53 keys.
+        self.assertEqual([], compare_catalog(v52_catalog, expected=v52_manifest))
+        # V53 default effective comparison refuses un-upgraded V52 catalog and missing column_update_grants.
+        problems = compare_catalog(v52_catalog)
+        self.assertIn('column_update_grants', problems)
+        self.assertIn('tables:financial_transactions', problems)
+        self.assertIn('tables:account_movements', problems)
+        self.assertIn('functions:enforce_posted_cash_immutability()', problems)
 
     def test_later_corrupt_row_using_same_key_cannot_hide_behind_valid_sample(self):
         sample = copy.deepcopy(self.server.samples[0])

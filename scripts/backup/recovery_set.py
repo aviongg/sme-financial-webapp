@@ -1,4 +1,4 @@
-"""Paired V52 recovery: trusted encrypted DB + every document + historical key bundle.
+"""Paired V53 recovery (preserving frozen V52 baseline + V53 delta): trusted encrypted DB + every document + historical key bundle.
 
 Capture requires stopped writers and an operator maintenance ticket. Before/after
 fingerprints detect drift; they do not prove there were no transient writes. Keep
@@ -95,7 +95,7 @@ def capture(recipient, output_parent, document_root, secrets_dir, ticket, *, con
     query = lambda sql: execute_sql_query(container, host, port, dbname, admin_user, admin_password, sql)
     try:
         if compare_catalog(json.loads(query(CATALOG_SQL))):
-            raise RestoreError('Source does not match reviewed V52 catalog/grants')
+            raise RestoreError('Source does not match reviewed V53 catalog/grants')
         before, files = fingerprints(query), document_inventory(source)
         metadata_count = verify_metadata(query, files)
         db = run_backup(recipient, bundle / 'database', container=container, host=host,
@@ -135,7 +135,7 @@ def restore_pair(manifest_path, identity, document_output_parent, *, container, 
     if manifest.get('format') != FORMAT or not manifest.get('quiescence_ticket'):
         raise RestoreError('Unsupported or unattested recovery set')
     if set(manifest['data']) != REQUIRED_TABLES - EPHEMERAL:
-        raise RestoreError('Recovery set omits V52 table fingerprints')
+        raise RestoreError('Recovery set omits required V53 table fingerprints')
 
     def artifact(record):
         path = bundle / str(safe_relative(record['artifact']))
@@ -157,7 +157,7 @@ def restore_pair(manifest_path, identity, document_output_parent, *, container, 
         query = lambda sql: execute_sql_query(container, host, port, restored['staging_database'],
                                                admin_user, admin_password, sql)
         if fingerprints(query) != manifest['data']:
-            raise RestoreError('Restored V52 data differs from the paired consistency point')
+            raise RestoreError('Restored V53 data differs from the paired consistency point')
         if verify_metadata(query, manifest['documents']) != manifest['metadata_rows']:
             raise RestoreError('Document metadata count differs from paired capture')
         parent = Path(document_output_parent).resolve()

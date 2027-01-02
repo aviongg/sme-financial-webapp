@@ -24,10 +24,30 @@ def apply_v53_delta(base_manifest=None):
     manifest['migration_sha256'].update(delta['migration_sha256'])
     catalog = manifest['catalog']
     catalog['functions'].update(copy.deepcopy(delta['added_functions']))
+    column_update_grants = {}
     for table_name, table_delta in delta['table_deltas'].items():
         table = catalog['tables'][table_name]
         table['grants'] = copy.deepcopy(table_delta['grants'])
         table['triggers'].update(copy.deepcopy(table_delta['added_triggers']))
+        required_cols = table_delta.get('required_update_columns')
+        if required_cols is not None:
+            app_cols = sorted(required_cols.get('finsight_app', []))
+            backup_cols = sorted(required_cols.get('finsight_backup', []))
+            public_cols = sorted(required_cols.get('PUBLIC', []))
+            column_acls = {}
+            for role, cols in (('finsight_app', app_cols), ('finsight_backup', backup_cols), ('PUBLIC', public_cols)):
+                for col in cols:
+                    column_acls.setdefault(col, []).append(f'{role}:UPDATE')
+            for col in column_acls:
+                column_acls[col].sort()
+            column_update_grants[table_name] = {
+                'finsight_app': app_cols,
+                'finsight_backup': backup_cols,
+                'PUBLIC': public_cols,
+                'column_acls': column_acls,
+            }
+    catalog['column_update_grants'] = column_update_grants
+    catalog['unexpected_table_grants'] = {}
     return manifest
 
 
@@ -48,10 +68,19 @@ def compare_catalog(actual, expected=None, ignore_owners=False):
                     obj.pop('owner', None)
                     obj.get('grants', {}).pop('finsight_migrator', None)
     problems = []
-    for field in ('schema_owner', 'schema_grants', 'extensions', 'tables', 'sequences', 'functions'):
+    dict_sections = {'tables', 'sequences', 'functions'}
+    fields = ['schema_owner', 'schema_grants', 'extensions', 'tables', 'sequences', 'functions']
+    for extra in ('column_update_grants', 'unexpected_table_grants'):
+        if extra in expected:
+            fields.append(extra)
+            dict_sections.add(extra)
+    for field in fields:
         if ignore_owners and field == 'schema_owner':
             continue
-        if field in ('tables', 'sequences', 'functions'):
+        if field not in actual:
+            problems.append(field)
+            continue
+        if field in dict_sections:
             got, wanted = actual.get(field, {}), expected[field]
             for name in sorted(set(got) | set(wanted)):
                 if got.get(name) != wanted.get(name):

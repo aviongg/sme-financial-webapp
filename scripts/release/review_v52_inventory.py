@@ -67,7 +67,13 @@ def review():
     lines += ['', '**S1 note:** `financial_transactions` retains only column-level `UPDATE (id)` for `finsight_app` '
               'so PostgreSQL `SELECT ... FOR UPDATE` row locking remains functional; all financial, date, account, '
               'business, and reversal columns have zero `UPDATE` privilege and `enforce_posted_cash_immutability()` '
-              'blocks every row UPDATE, DELETE, and statement TRUNCATE.', '',
+              'blocks standard `UPDATE`, `DELETE`, and `TRUNCATE` DML.', '',
+              '**Administrative boundary note:** Database privileges and triggers enforce append-only immutability '
+              'for runtime (`finsight_app`), backup (`finsight_backup`), `PUBLIC`, and normal DML under `finsight_migrator`. '
+              'A PostgreSQL superuser (or privileged DBA/table-owner DDL session via `ALTER TABLE ... DISABLE TRIGGER`, '
+              '`DROP TRIGGER`, or `session_replication_role`) can technically bypass or disable trigger guards; '
+              'production assurance relies on restricting runtime access to `finsight_app`, securing DBA/superuser '
+              'credentials, and validating enabled triggers and exact column/table ACLs in recovery verification.', '',
               '**Owner decision retained:** V49 `estimate_commercial_links` inherits direct DELETE from '
               'the default runtime DML grants: its explicit REVOKE removes UPDATE/TRUNCATE, not DELETE. '
               'V49 documents draft-deletion cascading, but does not explicitly settle direct lineage deletion.', '',
